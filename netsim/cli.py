@@ -92,9 +92,11 @@ def main(argv=None) -> int:
 def _default_hostname(vendor: str) -> str:
     return {
         "cisco_ios": "Router",
+        "cisco_nxos": "switch",
         "juniper_junos": "juniper",
         "arista_eos": "switch",
         "huawei_vrp": "Huawei",
+        "fortios": "FortiGate-VM64",
     }.get(vendor, "device")
 
 

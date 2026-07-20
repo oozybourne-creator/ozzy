@@ -10,9 +10,11 @@
 | パーソナリティ | ベンダー | 特徴 |
 |---|---|---|
 | `cisco_ios` | Cisco IOS | `enable` / `configure terminal`、`show ip int brief`、`^` マーカー付きエラー |
+| `cisco_nxos` | Cisco NX-OS (Nexus) | ログイン直後から特権EXEC、`feature` モデル、CIDR形式の `ip address`、NX-OS 固有の show 出力 |
 | `juniper_junos` | Juniper Junos | candidate config モデル(`set` → `commit` / `rollback`)、`show | compare` |
 | `arista_eos` | Arista EOS | IOS 風の構文 + EOS 固有の出力(`show version`、Linux 風 ping) |
 | `huawei_vrp` | Huawei VRP | `system-view`、`display` コマンド、`undo` 構文 |
+| `fortios` | Fortinet FortiOS (FortiGate) | セクション型 CLI(`config` → `edit` → `set` → `next`/`end`、`abort` で破棄)、`get system status`、`execute ping` |
 
 各ベンダー固有の挙動を再現しています:
 
@@ -22,6 +24,8 @@
 - ベンダー固有のエラーメッセージ(`% Invalid input detected at '^' marker.` / `unknown command.` / `Error: Unrecognized command found at '^' position.`)
 - 設定変更が show 系コマンドに反映される状態モデル(interface / IP / VLAN / static route / hostname)
 - Junos の 2 段階コミット(commit するまで反映されず、exit で破棄警告)
+- FortiOS のステージング(`set` した値は `next` / `end` で反映、`abort` で破棄)
+- NX-OS の `feature` 有効化モデル(`feature ospf` → `show feature` / running-config に反映)
 
 ## 使い方
 
@@ -56,6 +60,8 @@ Starting netsim device servers:
   R2           Juniper Junos   telnet 127.0.0.1 2002
   SW1          Arista EOS      telnet 127.0.0.1 2003
   CE1          Huawei VRP      telnet 127.0.0.1 2004
+  FW1          Fortinet FortiOS telnet 127.0.0.1 2005
+  N9K1         Cisco NX-OS     telnet 127.0.0.1 2006
 ```
 
 別ターミナルから `telnet 127.0.0.1 2001` や `nc 127.0.0.1 2002` で接続できます。
@@ -101,11 +107,13 @@ $ python -m netsim serve --vendor huawei_vrp --port 2004
 $ python -m netsim list-vendors
 arista_eos       Arista EOS
 cisco_ios        Cisco IOS
+cisco_nxos       Cisco NX-OS
+fortios          Fortinet FortiOS
 huawei_vrp       Huawei VRP
 juniper_junos    Juniper Junos
 ```
 
-エイリアス(`cisco`、`ios`、`junos`、`arista`、`eos`、`huawei`、`vrp`)も使えます。
+エイリアス(`cisco`、`ios`、`nxos`、`nexus`、`junos`、`arista`、`eos`、`huawei`、`vrp`、`fortigate`、`fortinet`)も使えます。
 
 ## アーキテクチャ
 
@@ -119,9 +127,11 @@ netsim/
 └── vendors/
     ├── base.py           # パーソナリティ基底クラス
     ├── cisco_ios.py
+    ├── cisco_nxos.py     # cisco_ios を継承し NX-OS 固有部分を上書き
     ├── juniper_junos.py
     ├── arista_eos.py     # cisco_ios を継承し EOS 固有部分を上書き
     ├── huawei_vrp.py
+    ├── fortios.py
     └── ifnames.py        # インターフェース名の省略形展開(gi0/0 → GigabitEthernet0/0)
 ```
 

@@ -7,6 +7,7 @@
       "interfaces": {
         "GigabitEthernet0/0": {"ip": "10.0.12.1/24", "description": "to R2"},
         "GigabitEthernet0/1": {"ip": "10.0.14.1/24", "description": "to SW1"},
+        "GigabitEthernet0/2": {"ip": "10.0.16.1/24", "description": "to N9K1"},
         "Loopback0": {"ip": "192.168.255.1/32"}
       }
     },
@@ -17,6 +18,7 @@
       "interfaces": {
         "ge-0/0/0": {"ip": "10.0.12.2/24", "description": "to R1"},
         "ge-0/0/1": {"ip": "10.0.23.2/24", "description": "to CE1"},
+        "ge-0/0/2": {"ip": "10.0.25.2/24", "description": "to FW1"},
         "lo0": {"ip": "192.168.255.2/32"}
       }
     },
@@ -37,11 +39,31 @@
         "GigabitEthernet0/0/0": {"ip": "10.0.23.3/24", "description": "to R2"},
         "LoopBack0": {"ip": "192.168.255.3/32"}
       }
+    },
+    {
+      "name": "FW1",
+      "vendor": "fortios",
+      "port": 2005,
+      "interfaces": {
+        "port1": {"ip": "10.0.25.5/24", "description": "to R2"},
+        "port2": {"ip": "172.16.5.1/24", "description": "lan"}
+      }
+    },
+    {
+      "name": "N9K1",
+      "vendor": "cisco_nxos",
+      "port": 2006,
+      "interfaces": {
+        "Ethernet1/1": {"ip": "10.0.16.6/24", "description": "to R1"},
+        "mgmt0": {"ip": "172.16.0.6/24"}
+      }
     }
   ],
   "links": [
     ["R1:GigabitEthernet0/0", "R2:ge-0/0/0"],
     ["R1:GigabitEthernet0/1", "SW1:Ethernet1"],
-    ["R2:ge-0/0/1", "CE1:GigabitEthernet0/0/0"]
+    ["R2:ge-0/0/1", "CE1:GigabitEthernet0/0/0"],
+    ["R2:ge-0/0/2", "FW1:port1"],
+    ["R1:GigabitEthernet0/2", "N9K1:Ethernet1/1"]
   ]
 }

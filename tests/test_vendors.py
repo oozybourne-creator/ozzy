@@ -214,6 +214,148 @@ class HuaweiVRPTest(unittest.TestCase):
         self.assertIn("Request time out", out)
 
 
+class FortiOSTest(unittest.TestCase):
+    def setUp(self):
+        self.dev, self.s, self.term = make_device("fortios", "FGT1")
+
+    def test_prompts_and_sections(self):
+        self.assertEqual(self.s.prompt(), "FGT1 # ")
+        run(self.s, self.term, "config system interface")
+        self.assertEqual(self.s.prompt(), "FGT1 (interface) # ")
+        run(self.s, self.term, "edit port1")
+        self.assertEqual(self.s.prompt(), "FGT1 (port1) # ")
+        run(self.s, self.term, "next")
+        self.assertEqual(self.s.prompt(), "FGT1 (interface) # ")
+        run(self.s, self.term, "end")
+        self.assertEqual(self.s.prompt(), "FGT1 # ")
+
+    def test_set_ip_applied_on_next(self):
+        run(self.s, self.term, "config system interface", "edit port1",
+            "set ip 10.0.25.5 255.255.255.0")
+        # not applied until next/end
+        self.assertIsNone(self.dev.state.get_interface("port1").ip)
+        run(self.s, self.term, "next", "end")
+        self.assertEqual(self.dev.state.get_interface("port1").ip, "10.0.25.5")
+
+    def test_abort_discards(self):
+        run(self.s, self.term, "config system interface", "edit port1",
+            "set ip 10.9.9.9 255.255.255.0", "abort")
+        self.assertIsNone(self.dev.state.get_interface("port1").ip)
+        self.assertEqual(self.s.mode, "top")
+
+    def test_hostname_via_system_global(self):
+        run(self.s, self.term, "config system global",
+            "set hostname FW-TOKYO", "end")
+        self.assertEqual(self.s.prompt(), "FW-TOKYO # ")
+
+    def test_set_status_down(self):
+        run(self.s, self.term, "config system interface", "edit port2",
+            "set status down", "end")
+        self.assertFalse(self.dev.state.get_interface("port2").admin_up)
+
+    def test_new_interface_entry(self):
+        out = run(self.s, self.term, "config system interface", "edit port9")
+        self.assertIn("new entry 'port9' added", out)
+
+    def test_static_route(self):
+        run(self.s, self.term, "config router static", "edit 1",
+            "set dst 172.16.0.0 255.255.0.0", "set gateway 10.0.25.2",
+            "next", "end")
+        out = run(self.s, self.term, "get router info routing-table all")
+        self.assertIn("S       172.16.0.0/16 [10/0] via 10.0.25.2", out)
+
+    def test_show_full_configuration(self):
+        run(self.s, self.term, "config system interface", "edit port1",
+            "set ip 10.0.25.5 255.255.255.0", "set description \"to R2\"", "end")
+        out = run(self.s, self.term, "show full-configuration")
+        self.assertIn('set hostname "FGT1"', out)
+        self.assertIn("set ip 10.0.25.5 255.255.255.0", out)
+        self.assertIn('set description "to R2"', out)
+
+    def test_get_system_status(self):
+        out = run(self.s, self.term, "get system status")
+        self.assertIn("Version: FortiGate-VM64", out)
+        self.assertIn("Hostname: FGT1", out)
+
+    def test_execute_ping(self):
+        run(self.s, self.term, "config system interface", "edit port1",
+            "set ip 10.0.0.1 255.255.255.0", "end")
+        out = run(self.s, self.term, "execute ping 10.0.0.1")
+        self.assertIn("5 packets transmitted, 5 packets received", out)
+        out = run(self.s, self.term, "execute ping 10.9.9.9")
+        self.assertIn("Timeout ...", out)
+
+    def test_parse_error_wording(self):
+        out = run(self.s, self.term, "gte system status")
+        self.assertIn("command parse error before 'gte'", out)
+        self.assertIn("Command fail. Return code -160", out)
+
+    def test_abbreviation(self):
+        out = run(self.s, self.term, "get sys stat")
+        self.assertIn("Hostname: FGT1", out)
+
+
+class CiscoNXOSTest(unittest.TestCase):
+    def setUp(self):
+        self.dev, self.s, self.term = make_device("cisco_nxos", "N9K1")
+
+    def test_lands_in_privileged_exec(self):
+        self.assertEqual(self.s.prompt(), "N9K1#")
+
+    def test_show_version_is_nxos(self):
+        out = run(self.s, self.term, "show version")
+        self.assertIn("Cisco Nexus Operating System (NX-OS) Software", out)
+        self.assertIn("Nexus9000", out)
+
+    def test_cidr_ip_address(self):
+        run(self.s, self.term, "conf t", "interface Ethernet1/1",
+            "ip address 10.0.16.6/24", "end")
+        iface = self.dev.state.get_interface("Ethernet1/1")
+        self.assertEqual(iface.ip, "10.0.16.6")
+        self.assertEqual(iface.prefixlen, 24)
+
+    def test_legacy_mask_ip_address_still_works(self):
+        run(self.s, self.term, "conf t", "interface Ethernet1/2",
+            "ip address 10.0.17.6 255.255.255.0", "end")
+        self.assertEqual(self.dev.state.get_interface("Ethernet1/2").ip, "10.0.17.6")
+
+    def test_feature_model(self):
+        run(self.s, self.term, "conf t", "feature ospf", "feature bgp", "end")
+        out = run(self.s, self.term, "show feature")
+        self.assertIn("ospf", out)
+        lines = [l for l in out.splitlines() if l.startswith("ospf")]
+        self.assertIn("enabled", lines[0])
+        out = run(self.s, self.term, "show running-config")
+        self.assertIn("feature bgp", out)
+        run(self.s, self.term, "conf t", "no feature ospf", "end")
+        out = run(self.s, self.term, "show feature")
+        lines = [l for l in out.splitlines() if l.startswith("ospf")]
+        self.assertIn("disabled", lines[0])
+
+    def test_show_ip_int_brief_nxos_format(self):
+        run(self.s, self.term, "conf t", "interface mgmt0",
+            "ip address 172.16.0.6/24", "end")
+        out = run(self.s, self.term, "show ip interface brief")
+        self.assertIn('IP Interface Status for VRF "default"(1)', out)
+        self.assertIn("protocol-up/link-up/admin-up", out)
+
+    def test_nxos_error_wording(self):
+        out = run(self.s, self.term, "shw version")
+        self.assertIn("% Invalid command at '^' marker.", out)
+
+    def test_switchname(self):
+        run(self.s, self.term, "conf t", "switchname NX-CORE", "end")
+        self.assertEqual(self.s.prompt(), "NX-CORE#")
+
+    def test_interface_abbreviation(self):
+        run(self.s, self.term, "conf t", "interface eth1/3")
+        self.assertEqual(self.s.ctx["ifname"], "Ethernet1/3")
+
+    def test_linux_style_ping(self):
+        out = run(self.s, self.term, "ping 10.99.99.99")
+        self.assertIn("100.00% packet loss", out)
+
+
 class TopologyTest(unittest.TestCase):
     def _topo(self):
         from netsim.topology import Topology
@@ -240,6 +382,23 @@ class TopologyTest(unittest.TestCase):
         r1 = topo.devices["R1"].state
         topo.devices["R2"].state.get_interface("ge-0/0/0").admin_up = False
         self.assertFalse(r1.can_reach("10.0.12.2"))
+
+    def test_example_topology_loads(self):
+        import os
+        from netsim.topology import Topology
+        path = os.path.join(os.path.dirname(__file__), "..",
+                            "examples", "topology.json")
+        topo = Topology.from_file(path)
+        self.assertEqual(len(topo.devices), 6)
+        fw1 = topo.devices["FW1"].state
+        self.assertTrue(fw1.can_reach("10.0.25.2"))    # FW1 -> R2 link
+        n9k1 = topo.devices["N9K1"].state
+        self.assertTrue(n9k1.can_reach("10.0.16.1"))   # N9K1 -> R1 link
+        self.assertTrue(n9k1.can_reach("10.0.25.5"))   # multi-hop via R1, R2
+        self.assertFalse(n9k1.can_reach("10.99.0.1"))  # no such address
+        # Shutting N9K1's uplink cuts it off from everything.
+        n9k1.get_interface("Ethernet1/1").admin_up = False
+        self.assertFalse(n9k1.can_reach("10.0.16.1"))
 
     def test_cross_vendor_session_ping(self):
         from helpers import make_device, run
