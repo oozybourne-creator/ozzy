@@ -79,7 +79,14 @@ class JuniperJunos(Personality):
     def _candidate(self, session: Session) -> dict:
         return session.ctx["candidate"]
 
+    @staticmethod
+    def _empty_protocols() -> dict:
+        return {"router_id": None, "asn": None,
+                "ospf": {},          # area int -> {ifunit: bfd_ms or None}
+                "bgp_groups": {}}    # group -> {peer_ip: peer_as}
+
     def _snapshot(self) -> dict:
+        import copy
         d = self.device
         return {
             "hostname": d.hostname,
@@ -93,6 +100,9 @@ class JuniperJunos(Personality):
             },
             "zones": {zone: sorted(ifaces) for zone, ifaces
                       in d.extras.get("zones", {}).items()},
+            "policies": copy.deepcopy(d.extras.get("policies", {})),
+            "protocols": copy.deepcopy(
+                d.extras.get("protocols", self._empty_protocols())),
         }
 
     def _apply(self, session: Session) -> None:
@@ -117,6 +127,32 @@ class JuniperJunos(Personality):
                 del d.interfaces[name]
         d.extras["zones"] = {zone: sorted(ifaces) for zone, ifaces
                              in cand.get("zones", {}).items()}
+        import copy
+        d.extras["policies"] = copy.deepcopy(cand.get("policies", {}))
+        proto = copy.deepcopy(cand.get("protocols", self._empty_protocols()))
+        d.extras["protocols"] = proto
+        # Derive the vendor-neutral routing state used for adjacencies.
+        d.ospf = {"process": 1 if proto["ospf"] else None,
+                  "router_id": proto["router_id"],
+                  "areas": {self._strip_unit(ifu): area
+                            for area, members in proto["ospf"].items()
+                            for ifu in members}}
+        d.bgp = {"asn": proto["asn"], "router_id": proto["router_id"],
+                 "neighbors": {ip: peer_as
+                               for group in proto["bgp_groups"].values()
+                               for ip, peer_as in group.items()}}
+        for iface in d.interfaces.values():
+            iface.bfd = False
+        for members in proto["ospf"].values():
+            for ifu, bfd_ms in members.items():
+                if bfd_ms:
+                    iface = d.get_interface(self._strip_unit(ifu))
+                    if iface is not None:
+                        iface.bfd = True
+
+    @staticmethod
+    def _strip_unit(ifunit: str) -> str:
+        return ifunit.split(".")[0]
 
     def _dirty(self, session: Session) -> bool:
         return self._candidate(session) != self._snapshot()
@@ -144,6 +180,10 @@ class JuniperJunos(Personality):
         add("show system license", self.cmd_show_license, "Show feature licenses information", op)
         add("show chassis hardware", self.cmd_show_chassis, "Show installed hardware components", op)
         add("show security zones", self.cmd_show_zones, "Show security zone information", op)
+        add("show security policies", self.cmd_show_policies, "Show security policies", op)
+        add("show ospf neighbor", self.cmd_show_ospf_neighbor, "Show OSPF neighbor information", op)
+        add("show bgp summary", self.cmd_show_bgp_summary, "Show BGP summary information", op)
+        add("show bfd session", self.cmd_show_bfd_session, "Show BFD session information", op)
         add("request system reboot", self.cmd_reboot, "Reboot the system", op)
         add("ping <target>", self.cmd_ping, "Ping remote target", op)
 
@@ -159,6 +199,21 @@ class JuniperJunos(Personality):
         add("set security zones security-zone <zone> interfaces <ifname>", self.cmd_set_zone_iface, "Interfaces that are part of this zone", conf)
         add("delete security zones security-zone <zone> interfaces <ifname>", self.cmd_del_zone_iface, "Delete zone interface", conf)
         add("delete security zones security-zone <zone>", self.cmd_del_zone, "Delete security zone", conf)
+        add("set security policies from-zone <fz> to-zone <tz> policy <policy> match source-address <addr>", self.cmd_pol_match_src, "Match source address", conf)
+        add("set security policies from-zone <fz> to-zone <tz> policy <policy> match destination-address <addr>", self.cmd_pol_match_dst, "Match destination address", conf)
+        add("set security policies from-zone <fz> to-zone <tz> policy <policy> match application <app>", self.cmd_pol_match_app, "Match application", conf)
+        add("set security policies from-zone <fz> to-zone <tz> policy <policy> then <action>", self.cmd_pol_then, "Action when packet matches", conf)
+        add("delete security policies from-zone <fz> to-zone <tz> policy <policy>", self.cmd_del_policy, "Delete a policy", conf)
+        add("delete security policies from-zone <fz> to-zone <tz>", self.cmd_del_policy_pair, "Delete zone-pair policies", conf)
+        add("set routing-options router-id <rid>", self.cmd_set_router_id, "Router identifier", conf)
+        add("set routing-options autonomous-system <asn>", self.cmd_set_asn, "Autonomous system number", conf)
+        add("set protocols ospf area <area> interface <ifname>", self.cmd_set_ospf_iface, "Include an interface in this area", conf)
+        add("set protocols ospf area <area> interface <ifname> bfd-liveness-detection minimum-interval <ms>", self.cmd_set_ospf_bfd, "BFD minimum transmit/receive interval", conf)
+        add("delete protocols ospf area <area> interface <ifname>", self.cmd_del_ospf_iface, "Remove interface from area", conf)
+        add("delete protocols ospf", self.cmd_del_ospf, "Delete OSPF configuration", conf)
+        add("set protocols bgp group <group> neighbor <ip> peer-as <asn>", self.cmd_set_bgp_neighbor, "Peer autonomous system", conf)
+        add("delete protocols bgp group <group> neighbor <ip>", self.cmd_del_bgp_neighbor, "Delete BGP neighbor", conf)
+        add("delete protocols bgp", self.cmd_del_bgp, "Delete BGP configuration", conf)
         add("commit", self.cmd_commit, "Commit current set of changes", conf)
         add("commit confirmed", self.cmd_commit_confirmed, "Automatically rollback if not confirmed", conf)
         add("commit check", self.cmd_commit_check, "Check correctness of syntax", conf)
@@ -261,12 +316,17 @@ JUNOS Routing Software Suite [{self.version}]
             routes.append((f"{iface.ip}/32", "Local", iface.name))
         for r in self.device.static_routes:
             routes.append((r.network, "Static", r.next_hop))
+        for net, via, ifname in self.device.ospf_routes():
+            routes.append((net, "OSPF", f"{via} via {ifname}.0"))
         session.write(f"inet.0: {len(routes)} destinations, {len(routes)} routes ({len(routes)} active, 0 holddown, 0 hidden)")
         session.write("+ = Active Route, - = Last Active, * = Both")
         session.write("")
         for dest, proto, via in routes:
-            session.write(f"{dest:<20}*[{proto}/0] 00:01:00")
+            pref = {"Direct": 0, "Local": 0, "Static": 5, "OSPF": 10}[proto]
+            session.write(f"{dest:<20}*[{proto}/{pref}] 00:01:00")
             if proto == "Static":
+                session.write(f"                    >  to {via}")
+            elif proto == "OSPF":
                 session.write(f"                    >  to {via}")
             else:
                 session.write(f"                    >  via {via}")
@@ -278,18 +338,42 @@ JUNOS Routing Software Suite [{self.version}]
         session.write(f"    host-name {conf['hostname']};")
         session.write("}")
         zones = conf.get("zones", {})
-        if zones:
+        policies = conf.get("policies", {})
+        if zones or policies:
             session.write("security {")
-            session.write("    zones {")
-            for zone in sorted(zones):
-                session.write(f"        security-zone {zone} {{")
-                if zones[zone]:
-                    session.write("            interfaces {")
-                    for unit in zones[zone]:
-                        session.write(f"                {unit};")
-                    session.write("            }")
-                session.write("        }")
-            session.write("    }")
+            if policies:
+                session.write("    policies {")
+                for key in sorted(policies):
+                    fz, tz = key.split("|")
+                    session.write(f"        from-zone {fz} to-zone {tz} {{")
+                    for pol in policies[key]:
+                        session.write(f"            policy {pol['name']} {{")
+                        session.write("                match {")
+                        for addr in pol["src"]:
+                            session.write(f"                    source-address {addr};")
+                        for addr in pol["dst"]:
+                            session.write(f"                    destination-address {addr};")
+                        for app in pol["app"]:
+                            session.write(f"                    application {app};")
+                        session.write("                }")
+                        if pol["then"]:
+                            session.write("                then {")
+                            session.write(f"                    {pol['then']};")
+                            session.write("                }")
+                        session.write("            }")
+                    session.write("        }")
+                session.write("    }")
+            if zones:
+                session.write("    zones {")
+                for zone in sorted(zones):
+                    session.write(f"        security-zone {zone} {{")
+                    if zones[zone]:
+                        session.write("            interfaces {")
+                        for unit in zones[zone]:
+                            session.write(f"                {unit};")
+                        session.write("            }")
+                    session.write("        }")
+                session.write("    }")
             session.write("}")
         session.write("interfaces {")
         for name in sorted(conf["interfaces"]):
@@ -307,6 +391,45 @@ JUNOS Routing Software Suite [{self.version}]
                 session.write("        }")
             session.write("    }")
         session.write("}")
+        proto = conf.get("protocols", self._empty_protocols())
+        if proto["router_id"] or proto["asn"]:
+            session.write("routing-options {")
+            if proto["router_id"]:
+                session.write(f"    router-id {proto['router_id']};")
+            if proto["asn"]:
+                session.write(f"    autonomous-system {proto['asn']};")
+            session.write("}")
+        if proto["ospf"] or proto["bgp_groups"]:
+            session.write("protocols {")
+            if proto["bgp_groups"]:
+                session.write("    bgp {")
+                for group in sorted(proto["bgp_groups"]):
+                    session.write(f"        group {group} {{")
+                    for ip in sorted(proto["bgp_groups"][group]):
+                        session.write(f"            neighbor {ip} {{")
+                        session.write(f"                peer-as "
+                                      f"{proto['bgp_groups'][group][ip]};")
+                        session.write("            }")
+                    session.write("        }")
+                session.write("    }")
+            if proto["ospf"]:
+                from ..state import area_to_dotted
+                session.write("    ospf {")
+                for area in sorted(proto["ospf"]):
+                    session.write(f"        area {area_to_dotted(area)} {{")
+                    for ifu in sorted(proto["ospf"][area]):
+                        bfd_ms = proto["ospf"][area][ifu]
+                        if bfd_ms:
+                            session.write(f"            interface {ifu} {{")
+                            session.write("                bfd-liveness-detection {")
+                            session.write(f"                    minimum-interval {bfd_ms};")
+                            session.write("                }")
+                            session.write("            }")
+                        else:
+                            session.write(f"            interface {ifu};")
+                    session.write("        }")
+                session.write("    }")
+            session.write("}")
 
     def cmd_show_configuration(self, session: Session, args) -> None:
         self._render_config(self._snapshot(), session)
@@ -429,6 +552,159 @@ JUNOS Routing Software Suite [{self.version}]
     def cmd_del_zone(self, session: Session, args) -> None:
         self._candidate(session).get("zones", {}).pop(args["zone"], None)
 
+    # -- security policies ------------------------------------------------
+
+    def _cand_policy(self, session: Session, fz: str, tz: str,
+                     name: str) -> dict:
+        policies = self._candidate(session).setdefault("policies", {})
+        pair = policies.setdefault(f"{fz}|{tz}", [])
+        for pol in pair:
+            if pol["name"] == name:
+                return pol
+        pol = {"name": name, "src": [], "dst": [], "app": [], "then": None}
+        pair.append(pol)
+        return pol
+
+    def cmd_pol_match_src(self, session: Session, args) -> None:
+        pol = self._cand_policy(session, args["fz"], args["tz"], args["policy"])
+        if args["addr"] not in pol["src"]:
+            pol["src"].append(args["addr"])
+
+    def cmd_pol_match_dst(self, session: Session, args) -> None:
+        pol = self._cand_policy(session, args["fz"], args["tz"], args["policy"])
+        if args["addr"] not in pol["dst"]:
+            pol["dst"].append(args["addr"])
+
+    def cmd_pol_match_app(self, session: Session, args) -> None:
+        pol = self._cand_policy(session, args["fz"], args["tz"], args["policy"])
+        if args["app"] not in pol["app"]:
+            pol["app"].append(args["app"])
+
+    def cmd_pol_then(self, session: Session, args) -> None:
+        action = args["action"].lower()
+        if action not in ("permit", "deny", "reject"):
+            session.write(f"syntax error, expecting <action>: {args['action']}.")
+            session.write("")
+            return
+        pol = self._cand_policy(session, args["fz"], args["tz"], args["policy"])
+        pol["then"] = action
+
+    def cmd_del_policy(self, session: Session, args) -> None:
+        policies = self._candidate(session).get("policies", {})
+        key = f"{args['fz']}|{args['tz']}"
+        if key in policies:
+            policies[key] = [p for p in policies[key]
+                             if p["name"] != args["policy"]]
+            if not policies[key]:
+                del policies[key]
+
+    def cmd_del_policy_pair(self, session: Session, args) -> None:
+        self._candidate(session).get("policies", {}).pop(
+            f"{args['fz']}|{args['tz']}", None)
+
+    def _validate_candidate(self, session: Session) -> bool:
+        """Junos commit-time checks; True when the candidate is valid."""
+        cand = self._candidate(session)
+        zones = set(cand.get("zones", {}))
+        errors = []
+        for key, pols in cand.get("policies", {}).items():
+            fz, tz = key.split("|")
+            for zone in (fz, tz):
+                if zone not in zones:
+                    errors.append(f"error: Security zone {zone} referred "
+                                  "by policies does not exist")
+            for pol in pols:
+                for attr, stmt in (("src", "match source-address"),
+                                   ("dst", "match destination-address"),
+                                   ("app", "match application"),
+                                   ("then", "then")):
+                    if not pol[attr]:
+                        errors.append(f"error: Missing mandatory statement: "
+                                      f"'{stmt}' in policy {pol['name']}")
+        if errors:
+            for err in errors:
+                session.write(err)
+            session.write("error: configuration check-out failed")
+            session.write("")
+            return False
+        return True
+
+    # -- routing protocols ------------------------------------------------
+
+    def _cand_protocols(self, session: Session) -> dict:
+        return self._candidate(session).setdefault(
+            "protocols", self._empty_protocols())
+
+    def cmd_set_router_id(self, session: Session, args) -> None:
+        try:
+            ipaddress.ip_address(args["rid"])
+        except ValueError:
+            session.write(f"syntax error: invalid router-id: {args['rid']}.")
+            session.write("")
+            return
+        self._cand_protocols(session)["router_id"] = args["rid"]
+
+    def cmd_set_asn(self, session: Session, args) -> None:
+        try:
+            asn = int(args["asn"])
+        except ValueError:
+            session.write(f"syntax error: invalid AS number: {args['asn']}.")
+            session.write("")
+            return
+        self._cand_protocols(session)["asn"] = asn
+
+    def _ospf_area_members(self, session: Session, area_text: str) -> dict:
+        from ..state import parse_area
+        area = parse_area(area_text)
+        return self._cand_protocols(session)["ospf"].setdefault(area, {})
+
+    def cmd_set_ospf_iface(self, session: Session, args) -> None:
+        members = self._ospf_area_members(session, args["area"])
+        members.setdefault(self._unit_name(args["ifname"]), None)
+
+    def cmd_set_ospf_bfd(self, session: Session, args) -> None:
+        try:
+            ms = int(args["ms"])
+        except ValueError:
+            session.write(f"syntax error: {args['ms']}.")
+            session.write("")
+            return
+        members = self._ospf_area_members(session, args["area"])
+        members[self._unit_name(args["ifname"])] = ms
+
+    def cmd_del_ospf_iface(self, session: Session, args) -> None:
+        from ..state import parse_area
+        ospf = self._cand_protocols(session)["ospf"]
+        area = parse_area(args["area"])
+        if area in ospf:
+            ospf[area].pop(self._unit_name(args["ifname"]), None)
+            if not ospf[area]:
+                del ospf[area]
+
+    def cmd_del_ospf(self, session: Session, args) -> None:
+        self._cand_protocols(session)["ospf"] = {}
+
+    def cmd_set_bgp_neighbor(self, session: Session, args) -> None:
+        try:
+            ipaddress.ip_address(args["ip"])
+            peer_as = int(args["asn"])
+        except ValueError:
+            session.write(f"syntax error: {args['ip']}.")
+            session.write("")
+            return
+        groups = self._cand_protocols(session)["bgp_groups"]
+        groups.setdefault(args["group"], {})[args["ip"]] = peer_as
+
+    def cmd_del_bgp_neighbor(self, session: Session, args) -> None:
+        groups = self._cand_protocols(session)["bgp_groups"]
+        if args["group"] in groups:
+            groups[args["group"]].pop(args["ip"], None)
+            if not groups[args["group"]]:
+                del groups[args["group"]]
+
+    def cmd_del_bgp(self, session: Session, args) -> None:
+        self._cand_protocols(session)["bgp_groups"] = {}
+
     def cmd_show_zones(self, session: Session, args) -> None:
         zones = self.device.extras.get("zones", {})
         if not zones:
@@ -442,6 +718,73 @@ JUNOS Routing Software Suite [{self.version}]
             session.write("  Interfaces:")
             for unit in members:
                 session.write(f"    {unit}")
+
+    def cmd_show_policies(self, session: Session, args) -> None:
+        policies = self.device.extras.get("policies", {})
+        if not policies:
+            session.write("Default policy: deny-all")
+            return
+        index = 4
+        for key in sorted(policies):
+            fz, tz = key.split("|")
+            session.write(f"From zone: {fz}, To zone: {tz}")
+            for seq, pol in enumerate(policies[key], 1):
+                session.write(f"  Policy: {pol['name']}, State: enabled, "
+                              f"Index: {index}, Scope Policy: 0, "
+                              f"Sequence number: {seq}")
+                session.write(f"    Source addresses: {', '.join(pol['src'])}")
+                session.write(f"    Destination addresses: {', '.join(pol['dst'])}")
+                session.write(f"    Applications: {', '.join(pol['app'])}")
+                session.write(f"    Action: {pol['then']}")
+                index += 1
+
+    def cmd_show_ospf_neighbor(self, session: Session, args) -> None:
+        neighbors = self.device.ospf_neighbors()
+        if not neighbors:
+            return
+        session.write(f"{'Address':<17}{'Interface':<23}{'State':<10}"
+                      f"{'ID':<17}{'Pri':>3}{'Dead':>6}")
+        for nb in neighbors:
+            session.write(f"{nb['peer_ip']:<17}{nb['iface'] + '.0':<23}"
+                          f"{'Full':<10}{nb['router_id']:<17}{'128':>3}"
+                          f"{'35':>6}")
+
+    def cmd_show_bgp_summary(self, session: Session, args) -> None:
+        bgp = self.device.bgp
+        if bgp["asn"] is None or not bgp["neighbors"]:
+            session.write("BGP is not running")
+            return
+        states = {ip: self.device.bgp_neighbor_state(ip, ras)
+                  for ip, ras in bgp["neighbors"].items()}
+        down = sum(1 for s, _ in states.values() if s != "Established")
+        session.write(f"Groups: 1 Peers: {len(states)} Down peers: {down}")
+        session.write(f"{'Peer':<21}{'AS':>7}{'InPkt':>9}{'OutPkt':>9}"
+                      f"{'OutQ':>6}{'Flaps':>7} Last Up/Dwn State|#Active/Received/Accepted/Damped...")
+        for peer_ip in sorted(bgp["neighbors"]):
+            state, prefixes = states[peer_ip]
+            if state == "Established":
+                session.write(f"{peer_ip:<21}{bgp['neighbors'][peer_ip]:>7}"
+                              f"{'10':>9}{'12':>9}{'0':>6}{'0':>7}        "
+                              f"5:00 Establ")
+                session.write(f"  inet.0: {prefixes}/{prefixes}/{prefixes}/0")
+            else:
+                session.write(f"{peer_ip:<21}{bgp['neighbors'][peer_ip]:>7}"
+                              f"{'0':>9}{'0':>9}{'0':>6}{'0':>7}        "
+                              f"never Active")
+
+    def cmd_show_bfd_session(self, session: Session, args) -> None:
+        sessions = self.device.bfd_sessions()
+        if not sessions:
+            session.write("0 sessions, 0 clients")
+            return
+        session.write("                                                  Detect   Transmit")
+        session.write(f"{'Address':<25}{'State':<10}{'Interface':<15}"
+                      f"{'Time':<9}{'Interval':<10}Multiplier")
+        for sess in sessions:
+            session.write(f"{sess['peer_ip']:<25}{'Up':<10}"
+                          f"{sess['iface'] + '.0':<15}{'0.900':<9}"
+                          f"{'0.300':<10}3")
+        session.write(f"{len(sessions)} sessions, {len(sessions)} clients")
 
     # -- hardware / licensing --------------------------------------------
 
@@ -498,6 +841,8 @@ JUNOS Routing Software Suite [{self.version}]
         session.pending_confirm = confirm
 
     def cmd_commit(self, session: Session, args) -> None:
+        if not self._validate_candidate(session):
+            return
         session.ctx.pop("confirm_rollback", None)   # confirms a commit confirmed
         self._apply(session)
         session.ctx["candidate"] = self._snapshot()
@@ -505,6 +850,8 @@ JUNOS Routing Software Suite [{self.version}]
         session.write("")
 
     def cmd_commit_confirmed(self, session: Session, args) -> None:
+        if not self._validate_candidate(session):
+            return
         session.ctx["confirm_rollback"] = self._snapshot()
         self._apply(session)
         session.ctx["candidate"] = self._snapshot()
@@ -515,6 +862,8 @@ JUNOS Routing Software Suite [{self.version}]
         session.write("# commit confirmed will be rolled back in 10 minutes")
 
     def cmd_commit_check(self, session: Session, args) -> None:
+        if not self._validate_candidate(session):
+            return
         session.write("configuration check succeeds")
         session.write("")
 

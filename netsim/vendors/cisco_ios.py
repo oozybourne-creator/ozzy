@@ -9,8 +9,10 @@ from ..engine import Session
 from .base import HardwareProfile, Personality
 from .ifnames import expand
 
-MODES = ("exec", "priv", "config", "config-if", "config-vlan")
-CONFIG_MODES = ("config", "config-if", "config-vlan")
+MODES = ("exec", "priv", "config", "config-if", "config-vlan",
+         "config-router-ospf", "config-router-bgp")
+CONFIG_MODES = ("config", "config-if", "config-vlan",
+                "config-router-ospf", "config-router-bgp")
 
 IF_PREFIXES = ("GigabitEthernet", "FastEthernet", "TenGigabitEthernet",
                "Ethernet", "Loopback", "Vlan", "Serial")
@@ -128,11 +130,15 @@ class CiscoIOS(Personality):
         # (base level, dna addon or None); pending takes effect on reload
         self.license_current = None
         self.license_pending = None
+        # stack member number -> {"priority": int, "model": str}
+        self.stack = {}
         super().__init__(device, model=model, os_version=os_version)
         ext = self.profile.extra
         if ext.get("licensing") == "dna":
             self.license_current = (ext["default_license"],
                                     ext.get("default_addon") or None)
+        if ext.get("stackable"):
+            self.stack = {1: {"priority": 1, "model": self.model}}
 
     # -- session ----------------------------------------------------------
 
@@ -147,6 +153,8 @@ class CiscoIOS(Personality):
             "config": f"{h}(config)#",
             "config-if": f"{h}(config-if)#",
             "config-vlan": f"{h}(config-vlan)#",
+            "config-router-ospf": f"{h}(config-router)#",
+            "config-router-bgp": f"{h}(config-router)#",
         }[session.mode]
 
     def banner(self) -> str:
@@ -222,6 +230,24 @@ class CiscoIOS(Personality):
         add("no description", self.cmd_no_description, "Remove description", ["config-if"])
         # vlan config
         add("name <vlanname>", self.cmd_vlan_name, "Ascii name of the VLAN", ["config-vlan"])
+        # routing protocols / BFD
+        add("router ospf <pid>", self.cmd_router_ospf, "Open Shortest Path First (OSPF)", ["config"])
+        add("no router ospf <pid>", self.cmd_no_router_ospf, "Disable OSPF", ["config"])
+        add("router bgp <asn>", self.cmd_router_bgp, "Border Gateway Protocol (BGP)", ["config"])
+        add("no router bgp <asn>", self.cmd_no_router_bgp, "Disable BGP", ["config"])
+        ospf_mode = ["config-router-ospf"]
+        add("router-id <rid>", self.cmd_ospf_router_id, "router-id for this OSPF process", ospf_mode)
+        add("network <addr> <wildcard> area <area>", self.cmd_ospf_network, "Enable routing on an IP network", ospf_mode)
+        bgp_mode = ["config-router-bgp"]
+        add("neighbor <ip> remote-as <asn>", self.cmd_bgp_neighbor, "Specify a BGP neighbor", bgp_mode)
+        add("no neighbor <ip> remote-as <asn>", self.cmd_no_bgp_neighbor, "Remove a BGP neighbor", bgp_mode)
+        add("bgp router-id <rid>", self.cmd_bgp_router_id, "Override configured router identifier", bgp_mode)
+        add("ip ospf <pid> area <area>", self.cmd_if_ospf, "Enable OSPF on this interface", ["config-if"])
+        add("bfd interval <tx> min_rx <rx> multiplier <mult>", self.cmd_bfd_interval, "Transmit interval between BFD packets", ["config-if"])
+        add("no bfd interval", self.cmd_no_bfd, "Disable BFD on this interface", ["config-if"])
+        add("show ip ospf neighbor", self.cmd_show_ospf_neighbor, "OSPF neighbor list", show_modes)
+        add("show ip bgp summary", self.cmd_show_bgp_summary, "Summary of BGP neighbor status", show_modes)
+        add("show bfd neighbors", self.cmd_show_bfd, "BFD neighbors", show_modes)
         # platform-dependent commands
         add("show inventory", self.cmd_show_inventory, "Show the physical inventory", show_modes)
         add("reload", self.cmd_reload, "Halt and perform a cold restart", ["priv"])
@@ -236,6 +262,9 @@ class CiscoIOS(Personality):
             add("show interfaces trunk", self.cmd_show_int_trunk, "Show interface trunk information", show_modes)
         if ext.get("stackable"):
             add("show switch", self.cmd_show_switch, "Show information of switch stack", show_modes)
+            add("switch <num> priority <pri>", self.cmd_switch_priority, "Set switch priority", ["priv"])
+            add("switch <num> provision <smodel>", self.cmd_switch_provision, "Provision a switch stack member", ["config"])
+            add("no switch <num> provision", self.cmd_no_switch_provision, "Remove a provisioned stack member", ["config"])
         if ext.get("licensing") == "dna":
             add("show license summary", self.cmd_show_license_summary, "Show license summary information", show_modes)
             add("show license status", self.cmd_show_license_status, "Show license status information", show_modes)
@@ -256,7 +285,8 @@ class CiscoIOS(Personality):
         session.mode = "config"
 
     def cmd_exit(self, session: Session, args) -> None:
-        if session.mode in ("config-if", "config-vlan"):
+        if session.mode in ("config-if", "config-vlan",
+                            "config-router-ospf", "config-router-bgp"):
             session.mode = "config"
         elif session.mode == "config":
             session.mode = "priv"
@@ -390,24 +420,232 @@ class CiscoIOS(Personality):
         for iface in trunks:
             session.write(f"{short_ifname(iface.name):<12}{iface.trunk_allowed}")
 
+    # -- routing protocols ------------------------------------------------
+
+    def cmd_router_ospf(self, session: Session, args) -> None:
+        try:
+            pid = int(args["pid"])
+        except ValueError:
+            self.error_invalid(session, args["pid"], 0)
+            return
+        self.device.ospf["process"] = pid
+        session.mode = "config-router-ospf"
+
+    def cmd_no_router_ospf(self, session: Session, args) -> None:
+        self.device.ospf = {"process": None, "router_id": None, "areas": {}}
+
+    def cmd_ospf_router_id(self, session: Session, args) -> None:
+        try:
+            ipaddress.ip_address(args["rid"])
+        except ValueError:
+            self.error_invalid(session, args["rid"], 0)
+            return
+        self.device.ospf["router_id"] = args["rid"]
+        session.write("Reload or use \"clear ip ospf process\" command, "
+                      "for this to take effect")
+
+    def cmd_ospf_network(self, session: Session, args) -> None:
+        from ..state import parse_area, wildcard_to_prefixlen
+        try:
+            prefixlen = wildcard_to_prefixlen(args["wildcard"])
+            net = ipaddress.ip_network(f"{args['addr']}/{prefixlen}",
+                                       strict=False)
+            area = parse_area(args["area"])
+        except ValueError:
+            self.error_invalid(session, args["addr"], 0)
+            return
+        for iface in self.device.interfaces.values():
+            if iface.ip and ipaddress.ip_address(iface.ip) in net:
+                self.device.ospf["areas"][iface.name] = area
+
+    def cmd_if_ospf(self, session: Session, args) -> None:
+        from ..state import parse_area
+        try:
+            int(args["pid"])
+            area = parse_area(args["area"])
+        except ValueError:
+            self.error_invalid(session, args["pid"], 0)
+            return
+        if self.device.ospf["process"] is None:
+            self.device.ospf["process"] = int(args["pid"])
+        self.device.ospf["areas"][session.ctx["ifname"]] = area
+
+    def cmd_router_bgp(self, session: Session, args) -> None:
+        try:
+            asn = int(args["asn"])
+        except ValueError:
+            self.error_invalid(session, args["asn"], 0)
+            return
+        if self.device.bgp["asn"] is not None and self.device.bgp["asn"] != asn:
+            session.write(f"BGP is already running; AS is {self.device.bgp['asn']}")
+            return
+        self.device.bgp["asn"] = asn
+        session.mode = "config-router-bgp"
+
+    def cmd_no_router_bgp(self, session: Session, args) -> None:
+        self.device.bgp = {"asn": None, "router_id": None, "neighbors": {}}
+
+    def cmd_bgp_neighbor(self, session: Session, args) -> None:
+        try:
+            ipaddress.ip_address(args["ip"])
+            remote_as = int(args["asn"])
+        except ValueError:
+            self.error_invalid(session, args["ip"], 0)
+            return
+        self.device.bgp["neighbors"][args["ip"]] = remote_as
+
+    def cmd_no_bgp_neighbor(self, session: Session, args) -> None:
+        self.device.bgp["neighbors"].pop(args["ip"], None)
+
+    def cmd_bgp_router_id(self, session: Session, args) -> None:
+        self.device.bgp["router_id"] = args["rid"]
+
+    def cmd_bfd_interval(self, session: Session, args) -> None:
+        try:
+            int(args["tx"]), int(args["rx"]), int(args["mult"])
+        except ValueError:
+            self.error_invalid(session, args["tx"], 0)
+            return
+        self.device.get_interface(session.ctx["ifname"]).bfd = True
+
+    def cmd_no_bfd(self, session: Session, args) -> None:
+        self.device.get_interface(session.ctx["ifname"]).bfd = False
+
+    def cmd_show_ospf_neighbor(self, session: Session, args) -> None:
+        neighbors = self.device.ospf_neighbors()
+        if not neighbors:
+            return
+        session.write(f"{'Neighbor ID':<16}{'Pri':>3}   {'State':<16}"
+                      f"{'Dead Time':<12}{'Address':<16}Interface")
+        for nb in neighbors:
+            session.write(f"{nb['router_id']:<16}{'1':>3}   {'FULL/DR':<16}"
+                          f"{'00:00:35':<12}{nb['peer_ip']:<16}{nb['iface']}")
+
+    def cmd_show_bgp_summary(self, session: Session, args) -> None:
+        bgp = self.device.bgp
+        if bgp["asn"] is None:
+            session.write("% BGP not active")
+            return
+        rid = self.device.effective_router_id(bgp)
+        session.write(f"BGP router identifier {rid}, local AS number {bgp['asn']}")
+        session.write("BGP table version is 1, main routing table version 1")
+        session.write("")
+        session.write(f"{'Neighbor':<16}{'V':>2}{'AS':>12}{'MsgRcvd':>8}"
+                      f"{'MsgSent':>8}{'TblVer':>8}{'InQ':>5}{'OutQ':>5} "
+                      f"{'Up/Down':<9}State/PfxRcd")
+        for peer_ip in sorted(bgp["neighbors"]):
+            remote_as = bgp["neighbors"][peer_ip]
+            state, prefixes = self.device.bgp_neighbor_state(peer_ip, remote_as)
+            tail = str(prefixes) if state == "Established" else state
+            updown = "00:05:00" if state == "Established" else "never"
+            session.write(f"{peer_ip:<16}{'4':>2}{remote_as:>12}{'10':>8}"
+                          f"{'12':>8}{'1':>8}{'0':>5}{'0':>5} "
+                          f"{updown:<9}{tail}")
+
+    def cmd_show_bfd(self, session: Session, args) -> None:
+        sessions = self.device.bfd_sessions()
+        if not sessions:
+            return
+        session.write("IPv4 Sessions")
+        session.write(f"{'NeighAddr':<26}{'LD/RD':<14}{'RH/RS':<10}"
+                      f"{'State':<10}Int")
+        for i, sess in enumerate(sessions, 1):
+            session.write(f"{sess['peer_ip']:<26}{f'{i}/{i}':<14}{'Up':<10}"
+                          f"{'Up':<10}{short_ifname(sess['iface'])}")
+
     # -- stack / inventory ------------------------------------------------
 
+    def _stack_roles(self) -> dict:
+        """member number -> role, by priority then lowest member number."""
+        order = sorted(self.stack, key=lambda n: (-self.stack[n]["priority"], n))
+        roles = {}
+        for i, num in enumerate(order):
+            roles[num] = "Active" if i == 0 else \
+                         "Standby" if i == 1 else "Member"
+        return roles
+
     def cmd_show_switch(self, session: Session, args) -> None:
+        roles = self._stack_roles()
         session.write("Switch/Stack Mac Address : 001c.7300.0001 - Local Mac Address")
         session.write("Mac persistency wait time: Indefinite")
         session.write("                                             H/W   Current")
         session.write("Switch#   Role    Mac Address     Priority Version  State")
         session.write("-------------------------------------------------------------------")
-        session.write("*1       Active   001c.7300.0001     1      V01     Ready")
+        for num in sorted(self.stack):
+            marker = "*" if roles[num] == "Active" else " "
+            mac = f"001c.7300.000{num}"
+            session.write(f"{marker}{num}       {roles[num]:<8} {mac:<15}"
+                          f"{self.stack[num]['priority']:>5}      V01     Ready")
+
+    def cmd_switch_priority(self, session: Session, args) -> None:
+        try:
+            num = int(args["num"])
+            pri = int(args["pri"])
+        except ValueError:
+            self.error_invalid(session, args["num"], 0)
+            return
+        if num not in self.stack:
+            session.write(f"%Switch {num} is not present in the stack")
+            return
+        if not 1 <= pri <= 15:
+            session.write("%Invalid priority value: valid range is 1 to 15")
+            return
+        session.write(f"WARNING: Changing the Switch Priority of Switch "
+                      f"Number {num} to {pri}")
+        session.write("Do you want to continue?[y/n]? [yes]:")
+
+        def confirm(line: str) -> None:
+            if line.strip().lower() in ("n", "no"):
+                return
+            self.stack[num]["priority"] = pri
+            session.write(f"Changing the Switch Priority of Switch Number "
+                          f"{num} to {pri}")
+        session.pending_confirm = confirm
+
+    def cmd_switch_provision(self, session: Session, args) -> None:
+        try:
+            num = int(args["num"])
+        except ValueError:
+            self.error_invalid(session, args["num"], 0)
+            return
+        if not 1 <= num <= 8:
+            session.write("%Invalid switch number: valid range is 1 to 8")
+            return
+        self.stack.setdefault(num, {"priority": 1, "model": args["smodel"]})
+        for port in range(1, 25):
+            self.device.get_interface(f"GigabitEthernet{num}/0/{port}",
+                                      create=True)
+
+    def cmd_no_switch_provision(self, session: Session, args) -> None:
+        try:
+            num = int(args["num"])
+        except ValueError:
+            return
+        if num == 1:
+            session.write("%Cannot remove the active switch")
+            return
+        self.stack.pop(num, None)
+        prefix = f"GigabitEthernet{num}/0/"
+        for name in [n for n in self.device.interfaces
+                     if n.startswith(prefix)]:
+            del self.device.interfaces[name]
 
     def cmd_show_inventory(self, session: Session, args) -> None:
         ext = self.profile.extra
         descr = ext.get("descr", self.model)
         pid = ext.get("pid", self.model)
         sn = ext.get("sn", "SIM00000000")
-        session.write(f'NAME: "{descr}", DESCR: "{descr}"')
-        session.write(f"PID: {pid:<18}, VID: V03  , SN: {sn}")
-        session.write("")
+        if self.stack:
+            for num in sorted(self.stack):
+                member = self.stack[num]
+                session.write(f'NAME: "Switch {num}", DESCR: "{member["model"]}"')
+                session.write(f"PID: {member['model']:<18}, VID: V03  , "
+                              f"SN: {sn[:-1]}{num}")
+                session.write("")
+        else:
+            session.write(f'NAME: "{descr}", DESCR: "{descr}"')
+            session.write(f"PID: {pid:<18}, VID: V03  , SN: {sn}")
+            session.write("")
 
     # -- licensing --------------------------------------------------------
 
@@ -589,6 +827,8 @@ Configuration register is 0x0
             session.write(f"L        {iface.ip}/32 is directly connected, {iface.name}")
         for route in self.device.static_routes:
             session.write(f"S        {route.network} [1/0] via {route.next_hop}")
+        for net, via, ifname in self.device.ospf_routes():
+            session.write(f"O        {net} [110/2] via {via}, 00:01:00, {ifname}")
 
     def cmd_show_run(self, session: Session, args) -> None:
         d = self.device
@@ -638,11 +878,42 @@ Configuration register is 0x0
                 line += f" addon {addon}"
             session.write(line)
             session.write("!")
+        self._render_router_blocks(session)
         for route in d.static_routes:
             net = ipaddress.ip_network(route.network)
             session.write(f"ip route {net.network_address} {net.netmask} {route.next_hop}")
         session.write("!")
         session.write("end")
+
+    def _render_router_blocks(self, session: Session) -> None:
+        """router ospf / router bgp blocks for show running-config."""
+        d = self.device
+        if d.ospf["process"] is not None:
+            session.write(f"router ospf {d.ospf['process']}")
+            if d.ospf["router_id"]:
+                session.write(f" router-id {d.ospf['router_id']}")
+            emitted = set()
+            for ifname in sorted(d.ospf["areas"]):
+                iface = d.get_interface(ifname)
+                area = d.ospf["areas"][ifname]
+                if iface is None or iface.network() is None:
+                    continue
+                net = iface.network()
+                key = (str(net), area)
+                if key in emitted:
+                    continue
+                emitted.add(key)
+                wildcard = str(net.hostmask)
+                session.write(f" network {net.network_address} {wildcard} area {area}")
+            session.write("!")
+        if d.bgp["asn"] is not None:
+            session.write(f"router bgp {d.bgp['asn']}")
+            if d.bgp["router_id"]:
+                session.write(f" bgp router-id {d.bgp['router_id']}")
+            for peer_ip in sorted(d.bgp["neighbors"]):
+                session.write(f" neighbor {peer_ip} remote-as "
+                              f"{d.bgp['neighbors'][peer_ip]}")
+            session.write("!")
 
     def cmd_show_clock(self, session: Session, args) -> None:
         import time

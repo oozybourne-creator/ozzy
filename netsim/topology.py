@@ -144,3 +144,82 @@ class Topology:
             if self.devices[name].state.owns_ip(ip):
                 return True
         return False
+
+    # -- routing protocol adjacencies ------------------------------------
+
+    def _link_ends_for(self, source: DeviceState):
+        """Yield (my_iface, peer_state, peer_iface) for each up link of *source*."""
+        src_name = self._name_of(source)
+        if src_name is None:
+            return
+        for end_a, end_b in self.links:
+            if not self._link_up(end_a, end_b):
+                continue
+            for mine, theirs in ((end_a, end_b), (end_b, end_a)):
+                if mine[0] != src_name:
+                    continue
+                peer_state = self.devices[theirs[0]].state
+                yield (source.get_interface(mine[1]), peer_state,
+                       peer_state.get_interface(theirs[1]))
+
+    def ospf_neighbors(self, source: DeviceState) -> List[dict]:
+        """Adjacencies reach Full when both link ends run OSPF in the
+        same area on the same subnet."""
+        out = []
+        for my_if, peer, peer_if in self._link_ends_for(source):
+            my_area = source.ospf["areas"].get(my_if.name)
+            peer_area = peer.ospf["areas"].get(peer_if.name)
+            if my_area is None or my_area != peer_area:
+                continue
+            if my_if.network() is None or my_if.network() != peer_if.network():
+                continue
+            out.append({
+                "router_id": peer.effective_router_id(peer.ospf),
+                "peer_ip": peer_if.ip,
+                "iface": my_if.name,
+                "local_ip": my_if.ip,
+                "area": my_area,
+                "peer": peer,
+            })
+        return out
+
+    def ospf_routes(self, source: DeviceState) -> List[tuple]:
+        """(network, next_hop, iface) learned from directly adjacent
+        OSPF neighbors (one hop; no flooding through the area)."""
+        local = {str(n) for n in source.connected_networks()}
+        routes = {}
+        for nb in self.ospf_neighbors(source):
+            for net in nb["peer"].connected_networks():
+                key = str(net)
+                if key in local:
+                    continue
+                routes.setdefault(key, (nb["peer_ip"], nb["iface"]))
+        return [(net, via, ifname)
+                for net, (via, ifname) in sorted(routes.items())]
+
+    def bgp_state(self, source: DeviceState, peer_ip: str,
+                  remote_as: int) -> tuple:
+        """(session_state, received_prefixes) for a configured neighbor.
+        Established requires the peer device to be reachable, to run the
+        expected AS, and to have a matching neighbor statement back."""
+        src_name = self._name_of(source)
+        if src_name is None:
+            return ("Active", 0)
+        for name in self._component(src_name):
+            peer = self.devices[name].state
+            if peer is source or not peer.owns_ip(peer_ip):
+                continue
+            if peer.bgp["asn"] != remote_as:
+                return ("Active", 0)
+            for back_ip, back_as in peer.bgp["neighbors"].items():
+                if source.owns_ip(back_ip) and back_as == source.bgp["asn"]:
+                    return ("Established", len(peer.connected_networks()))
+            return ("Active", 0)
+        return ("Active", 0)
+
+    def bfd_sessions(self, source: DeviceState) -> List[dict]:
+        out = []
+        for my_if, peer, peer_if in self._link_ends_for(source):
+            if my_if.bfd and peer_if.bfd and peer_if.ip:
+                out.append({"peer_ip": peer_if.ip, "iface": my_if.name})
+        return out

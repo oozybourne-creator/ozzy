@@ -100,6 +100,10 @@ class CiscoNXOS(CiscoIOS):
         add("checkpoint <name>", self.cmd_checkpoint, "Create a configuration checkpoint", ["priv"])
         add("show checkpoint summary", self.cmd_show_checkpoints, "Summary of checkpoints", show_modes)
         add("rollback running-config checkpoint <name>", self.cmd_rollback, "Rollback to a checkpoint", ["priv"])
+        # NX-OS syntax variants for routing/BFD
+        add("ip router ospf <pid> area <area>", self.cmd_nx_if_ospf, "Assign interface to OSPF process/area", ["config-if"])
+        add("show ip ospf neighbors", self.cmd_show_ospf_neighbor, "OSPF neighbor list", show_modes)
+        add("show bgp ipv4 unicast summary", self.cmd_show_bgp_summary, "BGP summary", show_modes)
 
     def _resolve_ifname(self, session: Session, raw: str):
         full = expand(raw, IF_PREFIXES)
@@ -171,6 +175,29 @@ Active Package(s):
     def _l2_error(self, session: Session) -> None:
         session.write("ERROR: IP addresses may not be configured on L2 links")
 
+    # NX-OS gates routing/BFD commands behind their features.
+    def _require_feature(self, session: Session, feature: str) -> bool:
+        if feature not in self.features:
+            self.error_invalid(session, feature, 0)
+            return False
+        return True
+
+    def cmd_router_ospf(self, session: Session, args) -> None:
+        if self._require_feature(session, "ospf"):
+            super().cmd_router_ospf(session, args)
+
+    def cmd_router_bgp(self, session: Session, args) -> None:
+        if self._require_feature(session, "bgp"):
+            super().cmd_router_bgp(session, args)
+
+    def cmd_nx_if_ospf(self, session: Session, args) -> None:
+        if self._require_feature(session, "ospf"):
+            super().cmd_if_ospf(session, args)
+
+    def cmd_bfd_interval(self, session: Session, args) -> None:
+        if self._require_feature(session, "bfd"):
+            super().cmd_bfd_interval(session, args)
+
     def cmd_reload(self, session: Session, args) -> None:
         session.write("This command will reboot the system. (y/n)?  [n]")
 
@@ -220,9 +247,14 @@ Active Package(s):
             "hostname": d.hostname,
             "features": set(self.features),
             "vlans": dict(d.vlans),
+            "ospf": {"process": d.ospf["process"],
+                     "router_id": d.ospf["router_id"],
+                     "areas": dict(d.ospf["areas"])},
+            "bgp": {"asn": d.bgp["asn"], "router_id": d.bgp["router_id"],
+                    "neighbors": dict(d.bgp["neighbors"])},
             "interfaces": {
                 name: (i.ip, i.prefixlen, i.admin_up, i.description,
-                       i.switchport, i.mode, i.access_vlan)
+                       i.switchport, i.mode, i.access_vlan, i.bfd)
                 for name, i in d.interfaces.items()
             },
         }
@@ -232,10 +264,16 @@ Active Package(s):
         d.hostname = snap["hostname"]
         self.features = set(snap["features"])
         d.vlans = dict(snap["vlans"])
+        d.ospf = {"process": snap["ospf"]["process"],
+                  "router_id": snap["ospf"]["router_id"],
+                  "areas": dict(snap["ospf"]["areas"])}
+        d.bgp = {"asn": snap["bgp"]["asn"],
+                 "router_id": snap["bgp"]["router_id"],
+                 "neighbors": dict(snap["bgp"]["neighbors"])}
         for name in list(d.interfaces):
             if name not in snap["interfaces"]:
                 del d.interfaces[name]
-        for name, (ip, plen, admin_up, descr, swport, mode, avlan) \
+        for name, (ip, plen, admin_up, descr, swport, mode, avlan, bfd) \
                 in snap["interfaces"].items():
             iface = d.get_interface(name, create=True)
             if ip is not None:
@@ -247,6 +285,7 @@ Active Package(s):
             iface.switchport = swport
             iface.mode = mode
             iface.access_vlan = avlan
+            iface.bfd = bfd
 
     def cmd_checkpoint(self, session: Session, args) -> None:
         self.checkpoints[args["name"]] = self._snapshot_config()
@@ -332,10 +371,29 @@ Active Package(s):
                 session.write(f"  description {iface.description}")
             if iface.cidr:
                 session.write(f"  ip address {iface.cidr}")
+            if iface.name in d.ospf["areas"]:
+                from ..state import area_to_dotted
+                session.write(f"  ip router ospf {d.ospf['process']} area "
+                              f"{area_to_dotted(d.ospf['areas'][iface.name])}")
+            if iface.bfd:
+                session.write("  bfd interval 250 min_rx 250 multiplier 3")
             if not iface.admin_up:
                 session.write("  shutdown")
             else:
                 session.write("  no shutdown")
+        if d.ospf["process"] is not None:
+            session.write("")
+            session.write(f"router ospf {d.ospf['process']}")
+            if d.ospf["router_id"]:
+                session.write(f"  router-id {d.ospf['router_id']}")
+        if d.bgp["asn"] is not None:
+            session.write("")
+            session.write(f"router bgp {d.bgp['asn']}")
+            if d.bgp["router_id"]:
+                session.write(f"  router-id {d.bgp['router_id']}")
+            for peer_ip in sorted(d.bgp["neighbors"]):
+                session.write(f"  neighbor {peer_ip}")
+                session.write(f"    remote-as {d.bgp['neighbors'][peer_ip]}")
         for route in d.static_routes:
             session.write(f"ip route {route.network} {route.next_hop}")
 

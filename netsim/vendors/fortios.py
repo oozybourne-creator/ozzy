@@ -53,18 +53,32 @@ class FortiOS(Personality):
         self.addresses: Dict[str, dict] = {"all": {"subnet": "0.0.0.0 0.0.0.0"}}
         # policy id -> attribute dict
         self.policies: Dict[int, dict] = {}
+        # router ospf/bgp configuration (FortiOS keeps these in one table)
+        self.ospf_conf = {"router_id": None, "areas": [],   # dotted strings
+                          "networks": {}}                   # id -> {prefix, area}
+        self.bgp_conf = {"asn": None, "router_id": None,
+                         "neighbors": {}}                   # ip -> remote as
+        # VDOMs
+        self.vdom_mode = "no-vdom"
+        self.vdoms = ["root"]
+        self.iface_vdom: Dict[str, str] = {}
         super().__init__(device, model=model, os_version=os_version)
 
     # -- session ----------------------------------------------------------
 
     def initial_mode(self) -> str:
-        return "top"
+        return "mvdom_top" if self.vdom_mode == "multi-vdom" else "top"
 
     def prompt(self, session: Session) -> str:
         h = self.device.hostname
         mode = session.mode
-        if mode == "top":
+        if mode == "mvdom_top":
             return f"{h} # "
+        if mode == "vdom_sel":
+            return f"{h} (vdom) # "
+        if mode == "top":
+            vdom = session.ctx.get("vdom")
+            return f"{h} ({vdom}) # " if vdom else f"{h} # "
         if mode == "if_config":
             return f"{h} (interface) # "
         if mode == "if_edit":
@@ -81,7 +95,23 @@ class FortiOS(Personality):
             return f"{h} ({session.ctx['addr_name']}) # "
         if mode == "fwpol_config":
             return f"{h} (policy) # "
-        return f"{h} ({session.ctx['pol_id']}) # "
+        if mode == "fwpol_edit":
+            return f"{h} ({session.ctx['pol_id']}) # "
+        if mode == "ospf":
+            return f"{h} (ospf) # "
+        if mode == "ospf_area":
+            return f"{h} (area) # "
+        if mode == "ospf_area_edit":
+            return f"{h} ({session.ctx['ospf_area']}) # "
+        if mode == "ospf_net":
+            return f"{h} (network) # "
+        if mode == "ospf_net_edit":
+            return f"{h} ({session.ctx['ospf_net_id']}) # "
+        if mode == "bgp":
+            return f"{h} (bgp) # "
+        if mode == "bgp_nb":
+            return f"{h} (neighbor) # "
+        return f"{h} ({session.ctx['bgp_nb_ip']}) # "
 
     def banner(self) -> str:
         return ""
@@ -130,7 +160,23 @@ class FortiOS(Personality):
         add("config firewall policy", self.cmd_config_fwpol, "Configure IPv4 policies.", top)
         add("show firewall address", self.cmd_show_fwaddr, "Address configuration.", top)
         add("show firewall policy", self.cmd_show_fwpol, "Policy configuration.", top)
+        add("config router ospf", self.cmd_config_ospf, "Configure OSPF.", top)
+        add("config router bgp", self.cmd_config_bgp, "Configure BGP.", top)
+        add("get router info ospf neighbor", self.cmd_get_ospf_neighbor, "OSPF neighbor information.", top)
+        add("get router info bgp summary", self.cmd_get_bgp_summary, "BGP summary information.", top)
+        add("get router info bfd neighbor", self.cmd_get_bfd_neighbor, "BFD neighbor information.", top)
         add("exit", self.cmd_exit_top, "Exit the CLI.", top)
+        add("end", self.cmd_vdom_end, "Exit the VDOM context.", top)
+
+        # multi-VDOM top level
+        mv = ["mvdom_top"]
+        add("config vdom", self.cmd_config_vdom, "Configure virtual domains.", mv)
+        add("config global", self.cmd_config_global_ctx, "Configure global settings.", mv)
+        add("get system status", self.cmd_get_status, "System status.", mv)
+        add("exit", self.cmd_exit_top, "Exit the CLI.", mv)
+        add("edit <name>", self.cmd_vdom_edit, "Enter a virtual domain.", ["vdom_sel"])
+        add("delete <name>", self.cmd_vdom_delete, "Delete a virtual domain.", ["vdom_sel"])
+        add("end", self.cmd_vdom_sel_end, "End vdom selection.", ["vdom_sel"])
 
         add("edit <name>", self.cmd_fwaddr_edit, "Edit address object.", ["fwaddr_config"])
         add("delete <name>", self.cmd_fwaddr_delete, "Delete address object.", ["fwaddr_config"])
@@ -171,13 +217,48 @@ class FortiOS(Personality):
         add("unset ip", self.cmd_unset_ip, "Reset IP to default.", ["if_edit"])
         add("set description <text...>", self.cmd_set_description, "Description.", ["if_edit"])
         add("set status <status>", self.cmd_set_status, "Bring the interface up or down.", ["if_edit"])
+        add("set bfd <onoff>", self.cmd_set_if_bfd, "Enable/disable BFD on this interface.", ["if_edit"])
+        add("set vdom <vname>", self.cmd_set_if_vdom, "Virtual domain of the interface.", ["if_edit"])
         add("next", self.cmd_if_next, "Save and edit next entry.", ["if_edit"])
         add("end", self.cmd_if_end, "Save and end editing.", ["if_edit"])
         add("abort", self.cmd_if_abort, "Discard and end editing.", ["if_edit"])
 
         add("set hostname <name>", self.cmd_set_hostname, "Device hostname.", ["global_config"])
+        add("set vdom-mode <vmode>", self.cmd_set_vdom_mode, "Virtual domain mode.", ["global_config"])
         add("end", self.cmd_global_end, "End and save config.", ["global_config"])
         add("abort", self.cmd_global_abort, "End and discard config.", ["global_config"])
+
+        # config router ospf (nested area / network tables)
+        add("set router-id <rid>", self.cmd_ospf_router_id, "Router ID.", ["ospf"])
+        add("config area", self.cmd_ospf_config_area, "OSPF areas.", ["ospf"])
+        add("config network", self.cmd_ospf_config_net, "OSPF networks.", ["ospf"])
+        add("end", self.cmd_ospf_end, "End and save OSPF config.", ["ospf"])
+        add("abort", self.cmd_section_end, "Discard OSPF config.", ["ospf"])
+        add("edit <area>", self.cmd_ospf_area_edit, "Edit area.", ["ospf_area"])
+        add("delete <area>", self.cmd_ospf_area_delete, "Delete area.", ["ospf_area"])
+        add("end", self.cmd_ospf_sub_end, "Close area table.", ["ospf_area"])
+        add("next", self.cmd_ospf_area_next, "Save area entry.", ["ospf_area_edit"])
+        add("end", self.cmd_ospf_area_end, "Save and close.", ["ospf_area_edit"])
+        add("edit <nid>", self.cmd_ospf_net_edit, "Edit network.", ["ospf_net"])
+        add("delete <nid>", self.cmd_ospf_net_delete, "Delete network.", ["ospf_net"])
+        add("end", self.cmd_ospf_sub_end, "Close network table.", ["ospf_net"])
+        add("set prefix <ip> <mask>", self.cmd_ospf_net_prefix, "OSPF network prefix.", ["ospf_net_edit"])
+        add("set area <area>", self.cmd_ospf_net_area, "Attach network to area.", ["ospf_net_edit"])
+        add("next", self.cmd_ospf_net_next, "Save network entry.", ["ospf_net_edit"])
+        add("end", self.cmd_ospf_net_end, "Save and close.", ["ospf_net_edit"])
+
+        # config router bgp
+        add("set as <asn>", self.cmd_bgp_as, "Local AS number.", ["bgp"])
+        add("set router-id <rid>", self.cmd_bgp_router_id, "Router ID.", ["bgp"])
+        add("config neighbor", self.cmd_bgp_config_nb, "BGP neighbors.", ["bgp"])
+        add("end", self.cmd_bgp_end, "End and save BGP config.", ["bgp"])
+        add("abort", self.cmd_section_end, "Discard BGP config.", ["bgp"])
+        add("edit <ip>", self.cmd_bgp_nb_edit, "Edit neighbor.", ["bgp_nb"])
+        add("delete <ip>", self.cmd_bgp_nb_delete, "Delete neighbor.", ["bgp_nb"])
+        add("end", self.cmd_bgp_sub_end, "Close neighbor table.", ["bgp_nb"])
+        add("set remote-as <asn>", self.cmd_bgp_nb_remote_as, "Neighbor AS number.", ["bgp_nb_edit"])
+        add("next", self.cmd_bgp_nb_next, "Save neighbor entry.", ["bgp_nb_edit"])
+        add("end", self.cmd_bgp_nb_end, "Save and close.", ["bgp_nb_edit"])
 
         add("edit <seq>", self.cmd_static_edit, "Edit route entry.", ["static_config"])
         add("delete <seq>", self.cmd_static_delete, "Delete route entry.", ["static_config"])
@@ -215,11 +296,14 @@ class FortiOS(Personality):
         if iface is None:
             session.write(f"new entry '{name}' added")
             pending = {"ip": None, "prefixlen": None, "description": "",
-                       "admin_up": True, "new": True}
+                       "admin_up": True, "bfd": False,
+                       "vdom": self.iface_vdom.get(name, "root"), "new": True}
         else:
             pending = {"ip": iface.ip, "prefixlen": iface.prefixlen,
                        "description": iface.description,
-                       "admin_up": iface.admin_up, "new": False}
+                       "admin_up": iface.admin_up, "bfd": iface.bfd,
+                       "vdom": self.iface_vdom.get(iface.name, "root"),
+                       "new": False}
         session.ctx["edit_name"] = name
         session.ctx["pending_iface"] = pending
         session.mode = "if_edit"
@@ -243,6 +327,25 @@ class FortiOS(Personality):
             iface.clear_address()
         iface.description = pending["description"]
         iface.admin_up = pending["admin_up"]
+        iface.bfd = pending["bfd"]
+        self.iface_vdom[iface.name] = pending["vdom"]
+
+    def cmd_set_if_bfd(self, session: Session, args) -> None:
+        onoff = args["onoff"].lower()
+        if onoff not in ("enable", "disable"):
+            session.write(f"value parse error before '{args['onoff']}'")
+            session.write("Command fail. Return code -8")
+            return
+        session.ctx["pending_iface"]["bfd"] = onoff == "enable"
+
+    def cmd_set_if_vdom(self, session: Session, args) -> None:
+        vname = args["vname"].strip('"')
+        if vname not in self.vdoms + ["root"]:
+            session.write("entry not found in datasource")
+            session.write(f"value parse error before '{vname}'")
+            session.write("Command fail. Return code -3")
+            return
+        session.ctx["pending_iface"]["vdom"] = vname
 
     def cmd_set_ip(self, session: Session, args) -> None:
         try:
@@ -286,12 +389,68 @@ class FortiOS(Personality):
     def cmd_set_hostname(self, session: Session, args) -> None:
         session.ctx["pending_hostname"] = args["name"].strip('"')
 
+    def cmd_set_vdom_mode(self, session: Session, args) -> None:
+        vmode = args["vmode"].lower()
+        if vmode not in ("no-vdom", "multi-vdom"):
+            session.write(f"value parse error before '{args['vmode']}'")
+            session.write("Command fail. Return code -8")
+            return
+        session.ctx["pending_vdom_mode"] = vmode
+
     def cmd_global_end(self, session: Session, args) -> None:
         self.device.hostname = session.ctx["pending_hostname"]
+        new_mode = session.ctx.pop("pending_vdom_mode", None)
+        if new_mode is not None and new_mode != self.vdom_mode:
+            self.vdom_mode = new_mode
+            session.write("You will be logged out for the operation to take effect")
+            session.ctx.pop("vdom", None)
+            session.mode = ("mvdom_top" if new_mode == "multi-vdom" else "top")
+            return
         session.mode = "top"
 
     def cmd_global_abort(self, session: Session, args) -> None:
+        session.ctx.pop("pending_vdom_mode", None)
         session.mode = "top"
+
+    # -- VDOMs ------------------------------------------------------------
+
+    def cmd_config_vdom(self, session: Session, args) -> None:
+        session.mode = "vdom_sel"
+
+    def cmd_config_global_ctx(self, session: Session, args) -> None:
+        session.ctx["vdom"] = "global"
+        session.mode = "top"
+
+    def cmd_vdom_edit(self, session: Session, args) -> None:
+        name = args["name"].strip('"')
+        if name not in self.vdoms:
+            session.write(f"current vf={name}:1")
+            self.vdoms.append(name)
+        session.ctx["vdom"] = name
+        session.mode = "top"
+
+    def cmd_vdom_delete(self, session: Session, args) -> None:
+        name = args["name"].strip('"')
+        if name == "root":
+            session.write("Cannot delete the management VDOM.")
+            session.write("Command fail. Return code -23")
+            return
+        if name in self.vdoms:
+            self.vdoms.remove(name)
+        self.iface_vdom = {k: v for k, v in self.iface_vdom.items()
+                           if v != name}
+
+    def cmd_vdom_sel_end(self, session: Session, args) -> None:
+        session.mode = "mvdom_top"
+
+    def cmd_vdom_end(self, session: Session, args) -> None:
+        # 'end' at the vdom/global context top returns to the VDOM prompt;
+        # without VDOMs enabled there is nothing to end.
+        if session.ctx.get("vdom"):
+            session.ctx.pop("vdom", None)
+            session.mode = "mvdom_top"
+        else:
+            self.error_invalid(session, "end", 0)
 
     # -- static routes -----------------------------------------------------
 
@@ -550,6 +709,245 @@ class FortiOS(Personality):
             session.write("    next")
         session.write("end")
 
+    # -- router ospf -------------------------------------------------------
+
+    def cmd_config_ospf(self, session: Session, args) -> None:
+        import copy
+        session.ctx["pending_ospf"] = copy.deepcopy(self.ospf_conf)
+        session.mode = "ospf"
+
+    def cmd_ospf_router_id(self, session: Session, args) -> None:
+        try:
+            ipaddress.ip_address(args["rid"])
+        except ValueError:
+            session.write(f"value parse error before '{args['rid']}'")
+            session.write("Command fail. Return code -8")
+            return
+        session.ctx["pending_ospf"]["router_id"] = args["rid"]
+
+    def cmd_ospf_config_area(self, session: Session, args) -> None:
+        session.mode = "ospf_area"
+
+    def cmd_ospf_config_net(self, session: Session, args) -> None:
+        session.mode = "ospf_net"
+
+    def cmd_ospf_sub_end(self, session: Session, args) -> None:
+        session.mode = "ospf"
+
+    def cmd_ospf_area_edit(self, session: Session, args) -> None:
+        area = args["area"]
+        try:
+            ipaddress.ip_address(area)
+        except ValueError:
+            session.write(f"value parse error before '{area}'")
+            session.write("Command fail. Return code -8")
+            return
+        if area not in session.ctx["pending_ospf"]["areas"]:
+            session.write(f"new entry '{area}' added")
+        session.ctx["ospf_area"] = area
+        session.mode = "ospf_area_edit"
+
+    def cmd_ospf_area_delete(self, session: Session, args) -> None:
+        areas = session.ctx["pending_ospf"]["areas"]
+        if args["area"] in areas:
+            areas.remove(args["area"])
+
+    def cmd_ospf_area_next(self, session: Session, args) -> None:
+        areas = session.ctx["pending_ospf"]["areas"]
+        if session.ctx["ospf_area"] not in areas:
+            areas.append(session.ctx["ospf_area"])
+        session.mode = "ospf_area"
+
+    def cmd_ospf_area_end(self, session: Session, args) -> None:
+        self.cmd_ospf_area_next(session, args)
+        session.mode = "ospf"
+
+    def cmd_ospf_net_edit(self, session: Session, args) -> None:
+        try:
+            nid = int(args["nid"])
+        except ValueError:
+            session.write(f"value parse error before '{args['nid']}'")
+            session.write("Command fail. Return code -8")
+            return
+        nets = session.ctx["pending_ospf"]["networks"]
+        if nid not in nets:
+            session.write(f"new entry '{nid}' added")
+        session.ctx["ospf_net_id"] = nid
+        session.ctx["pending_net"] = dict(
+            nets.get(nid, {"prefix": None, "area": None}))
+        session.mode = "ospf_net_edit"
+
+    def cmd_ospf_net_delete(self, session: Session, args) -> None:
+        try:
+            session.ctx["pending_ospf"]["networks"].pop(int(args["nid"]), None)
+        except ValueError:
+            pass
+
+    def cmd_ospf_net_prefix(self, session: Session, args) -> None:
+        try:
+            net = ipaddress.ip_network(f"{args['ip']}/{args['mask']}",
+                                       strict=False)
+        except ValueError:
+            session.write(f"value parse error before '{args['ip']}'")
+            session.write("Command fail. Return code -8")
+            return
+        session.ctx["pending_net"]["prefix"] = str(net)
+
+    def cmd_ospf_net_area(self, session: Session, args) -> None:
+        # FortiOS validates the area against the area table (datasource).
+        if args["area"] not in session.ctx["pending_ospf"]["areas"]:
+            session.write("entry not found in datasource")
+            session.write(f"value parse error before '{args['area']}'")
+            session.write("Command fail. Return code -3")
+            return
+        session.ctx["pending_net"]["area"] = args["area"]
+
+    def _commit_ospf_net(self, session: Session) -> bool:
+        pending = session.ctx["pending_net"]
+        if not pending["prefix"] or not pending["area"]:
+            missing = "prefix" if not pending["prefix"] else "area"
+            session.write(f"Attribute '{missing}' MUST be set.")
+            session.write("Command fail. Return code -56")
+            return False
+        session.ctx["pending_ospf"]["networks"][session.ctx["ospf_net_id"]] = pending
+        return True
+
+    def cmd_ospf_net_next(self, session: Session, args) -> None:
+        if self._commit_ospf_net(session):
+            session.mode = "ospf_net"
+
+    def cmd_ospf_net_end(self, session: Session, args) -> None:
+        if self._commit_ospf_net(session):
+            session.mode = "ospf"
+
+    def cmd_ospf_end(self, session: Session, args) -> None:
+        from ..state import parse_area
+        self.ospf_conf = session.ctx["pending_ospf"]
+        d = self.device
+        d.ospf["router_id"] = self.ospf_conf["router_id"]
+        d.ospf["areas"] = {}
+        d.ospf["process"] = 0 if self.ospf_conf["networks"] else None
+        for net_conf in self.ospf_conf["networks"].values():
+            net = ipaddress.ip_network(net_conf["prefix"])
+            area = parse_area(net_conf["area"])
+            for iface in d.interfaces.values():
+                if iface.ip and ipaddress.ip_address(iface.ip) in net:
+                    d.ospf["areas"][iface.name] = area
+        session.mode = "top"
+
+    # -- router bgp --------------------------------------------------------
+
+    def cmd_config_bgp(self, session: Session, args) -> None:
+        import copy
+        session.ctx["pending_bgp"] = copy.deepcopy(self.bgp_conf)
+        session.mode = "bgp"
+
+    def cmd_bgp_as(self, session: Session, args) -> None:
+        try:
+            session.ctx["pending_bgp"]["asn"] = int(args["asn"])
+        except ValueError:
+            session.write(f"value parse error before '{args['asn']}'")
+            session.write("Command fail. Return code -8")
+
+    def cmd_bgp_router_id(self, session: Session, args) -> None:
+        session.ctx["pending_bgp"]["router_id"] = args["rid"]
+
+    def cmd_bgp_config_nb(self, session: Session, args) -> None:
+        session.mode = "bgp_nb"
+
+    def cmd_bgp_sub_end(self, session: Session, args) -> None:
+        session.mode = "bgp"
+
+    def cmd_bgp_nb_edit(self, session: Session, args) -> None:
+        try:
+            ipaddress.ip_address(args["ip"])
+        except ValueError:
+            session.write(f"value parse error before '{args['ip']}'")
+            session.write("Command fail. Return code -8")
+            return
+        neighbors = session.ctx["pending_bgp"]["neighbors"]
+        if args["ip"] not in neighbors:
+            session.write(f"new entry '{args['ip']}' added")
+        session.ctx["bgp_nb_ip"] = args["ip"]
+        session.ctx["pending_nb_as"] = neighbors.get(args["ip"])
+        session.mode = "bgp_nb_edit"
+
+    def cmd_bgp_nb_delete(self, session: Session, args) -> None:
+        session.ctx["pending_bgp"]["neighbors"].pop(args["ip"], None)
+
+    def cmd_bgp_nb_remote_as(self, session: Session, args) -> None:
+        try:
+            session.ctx["pending_nb_as"] = int(args["asn"])
+        except ValueError:
+            session.write(f"value parse error before '{args['asn']}'")
+            session.write("Command fail. Return code -8")
+
+    def _commit_bgp_nb(self, session: Session) -> bool:
+        if session.ctx["pending_nb_as"] is None:
+            session.write("Attribute 'remote-as' MUST be set.")
+            session.write("Command fail. Return code -56")
+            return False
+        session.ctx["pending_bgp"]["neighbors"][session.ctx["bgp_nb_ip"]] = \
+            session.ctx["pending_nb_as"]
+        return True
+
+    def cmd_bgp_nb_next(self, session: Session, args) -> None:
+        if self._commit_bgp_nb(session):
+            session.mode = "bgp_nb"
+
+    def cmd_bgp_nb_end(self, session: Session, args) -> None:
+        if self._commit_bgp_nb(session):
+            session.mode = "bgp"
+
+    def cmd_bgp_end(self, session: Session, args) -> None:
+        self.bgp_conf = session.ctx["pending_bgp"]
+        self.device.bgp["asn"] = self.bgp_conf["asn"]
+        self.device.bgp["router_id"] = self.bgp_conf["router_id"]
+        self.device.bgp["neighbors"] = dict(self.bgp_conf["neighbors"])
+        session.mode = "top"
+
+    # -- routing shows -----------------------------------------------------
+
+    def cmd_get_ospf_neighbor(self, session: Session, args) -> None:
+        session.write("OSPF process 0, VRF default:")
+        session.write(f"{'Neighbor ID':<16}{'Pri':>3}   {'State':<16}"
+                      f"{'Dead Time':<12}{'Address':<16}Interface")
+        for nb in self.device.ospf_neighbors():
+            session.write(f"{nb['router_id']:<16}{'1':>3}   {'Full/DR':<16}"
+                          f"{'00:00:35':<12}{nb['peer_ip']:<16}{nb['iface']}")
+
+    def cmd_get_bgp_summary(self, session: Session, args) -> None:
+        bgp = self.device.bgp
+        if bgp["asn"] is None:
+            session.write("BGP is not running")
+            return
+        rid = self.device.effective_router_id(bgp)
+        session.write(f"VRF 0 BGP router identifier {rid}, "
+                      f"local AS number {bgp['asn']}")
+        session.write("BGP table version is 1")
+        session.write("")
+        session.write(f"{'Neighbor':<16}{'V':>2}{'AS':>11}{'MsgRcvd':>8}"
+                      f"{'MsgSent':>8}{'TblVer':>8}{'InQ':>5}{'OutQ':>5} "
+                      f"{'Up/Down':<9}State/PfxRcd")
+        for peer_ip in sorted(bgp["neighbors"]):
+            remote_as = bgp["neighbors"][peer_ip]
+            state, prefixes = self.device.bgp_neighbor_state(peer_ip, remote_as)
+            tail = str(prefixes) if state == "Established" else state
+            updown = "00:05:00" if state == "Established" else "never"
+            session.write(f"{peer_ip:<16}{'4':>2}{remote_as:>11}{'10':>8}"
+                          f"{'12':>8}{'1':>8}{'0':>5}{'0':>5} "
+                          f"{updown:<9}{tail}")
+
+    def cmd_get_bfd_neighbor(self, session: Session, args) -> None:
+        sessions = self.device.bfd_sessions()
+        session.write(f"{'OurAddr':<17}{'NeighAddr':<17}{'LD/RD':<7}"
+                      f"{'State':<7}Int")
+        for i, sess in enumerate(sessions, 1):
+            iface = self.device.get_interface(sess["iface"])
+            our = iface.ip if iface else "-"
+            session.write(f"{our:<17}{sess['peer_ip']:<17}{f'{i}/{i}':<7}"
+                          f"{'UP':<7}{sess['iface']}")
+
     # -- execute / performance -------------------------------------------
 
     def cmd_reboot(self, session: Session, args) -> None:
@@ -604,10 +1002,10 @@ License Status: Valid
 {resources}Log hard disk: Not available
 Hostname: {d.hostname}
 Operation Mode: NAT
-Current virtual domain: root
+Current virtual domain: {session.ctx.get("vdom") or "root"}
 Max number of virtual domains: 10
-Virtual domains status: 1 in NAT mode, 0 in TP mode
-Virtual domain configuration: disable
+Virtual domains status: {len(self.vdoms)} in NAT mode, 0 in TP mode
+Virtual domain configuration: {"multiple" if self.vdom_mode == "multi-vdom" else "disable"}
 FIPS-CC mode: disable
 Current HA mode: standalone
 Branch point: {build.lstrip("0") or "0"}
@@ -627,12 +1025,17 @@ Last reboot reason: warm reboot""")
         session.write("config system interface")
         for iface in self.device.sorted_interfaces():
             session.write(f"    edit \"{iface.name}\"")
+            if self.vdom_mode == "multi-vdom":
+                session.write(f"        set vdom "
+                              f"\"{self.iface_vdom.get(iface.name, 'root')}\"")
             if iface.ip:
                 session.write(f"        set ip {iface.ip} {iface.netmask}")
             if iface.description:
                 session.write(f"        set description \"{iface.description}\"")
             if not iface.admin_up:
                 session.write("        set status down")
+            if iface.bfd:
+                session.write("        set bfd enable")
             session.write("        set type physical")
             session.write("        set snmp-index "
                           f"{list(sorted(self.device.interfaces)).index(iface.name) + 1}")
@@ -647,6 +1050,41 @@ Last reboot reason: warm reboot""")
         self.cmd_show_fwaddr(session, args)
         if self.policies:
             self.cmd_show_fwpol(session, args)
+        if self.ospf_conf["networks"] or self.ospf_conf["router_id"]:
+            session.write("config router ospf")
+            if self.ospf_conf["router_id"]:
+                session.write(f"    set router-id {self.ospf_conf['router_id']}")
+            if self.ospf_conf["areas"]:
+                session.write("    config area")
+                for area in self.ospf_conf["areas"]:
+                    session.write(f"        edit {area}")
+                    session.write("        next")
+                session.write("    end")
+            if self.ospf_conf["networks"]:
+                session.write("    config network")
+                for nid in sorted(self.ospf_conf["networks"]):
+                    net_conf = self.ospf_conf["networks"][nid]
+                    net = ipaddress.ip_network(net_conf["prefix"])
+                    session.write(f"        edit {nid}")
+                    session.write(f"            set prefix {net.network_address} {net.netmask}")
+                    session.write(f"            set area {net_conf['area']}")
+                    session.write("        next")
+                session.write("    end")
+            session.write("end")
+        if self.bgp_conf["asn"] is not None:
+            session.write("config router bgp")
+            session.write(f"    set as {self.bgp_conf['asn']}")
+            if self.bgp_conf["router_id"]:
+                session.write(f"    set router-id {self.bgp_conf['router_id']}")
+            if self.bgp_conf["neighbors"]:
+                session.write("    config neighbor")
+                for ip in sorted(self.bgp_conf["neighbors"]):
+                    session.write(f"        edit \"{ip}\"")
+                    session.write(f"            set remote-as "
+                                  f"{self.bgp_conf['neighbors'][ip]}")
+                    session.write("        next")
+                session.write("    end")
+            session.write("end")
         if self._route_seqs:
             session.write("config router static")
             for seq in sorted(self._route_seqs):
@@ -670,6 +1108,8 @@ Last reboot reason: warm reboot""")
             session.write(f"C       {net} is directly connected, {iface.name}")
         for route in self.device.static_routes:
             session.write(f"S       {route.network} [10/0] via {route.next_hop}")
+        for net, via, ifname in self.device.ospf_routes():
+            session.write(f"O       {net} [110/2] via {via}, {ifname}")
 
     # -- execute -----------------------------------------------------------
 

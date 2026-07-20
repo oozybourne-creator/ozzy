@@ -32,12 +32,17 @@ class HuaweiVRP(Personality):
     }
     default_profile = "ne40e"
 
+    def __init__(self, device, model=None, os_version=None):
+        self.bfd_enabled = False
+        super().__init__(device, model=model, os_version=os_version)
+
     # -- session ----------------------------------------------------------
 
     def initial_mode(self) -> str:
         return "user"
 
     def prompt(self, session: Session) -> str:
+        from ..state import area_to_dotted
         h = self.device.hostname
         if session.mode == "user":
             return f"<{h}>"
@@ -45,6 +50,15 @@ class HuaweiVRP(Personality):
             return f"[{h}]"
         if session.mode == "interface":
             return f"[{h}-{session.ctx['ifname']}]"
+        if session.mode == "ospf":
+            return f"[{h}-ospf-{session.ctx['ospf_pid']}]"
+        if session.mode == "ospf-area":
+            return (f"[{h}-ospf-{session.ctx['ospf_pid']}-area-"
+                    f"{area_to_dotted(session.ctx['ospf_area'])}]")
+        if session.mode == "bgp":
+            return f"[{h}-bgp]"
+        if session.mode == "bfd-view":
+            return f"[{h}-bfd]"
         return f"[{h}-vlan{session.ctx['vlanid']}]"
 
     def banner(self) -> str:
@@ -77,12 +91,14 @@ class HuaweiVRP(Personality):
         add = self.engine.add
         user = ["user"]
         system = ["system"]
-        anyview = ["user", "system", "interface", "vlan"]
-        showable = ["user", "system", "interface", "vlan"]
+        anyview = ["user", "system", "interface", "vlan",
+                   "ospf", "ospf-area", "bgp", "bfd-view"]
+        showable = anyview
 
         add("system-view", self.cmd_system_view, "Enter system view", user)
         add("quit", self.cmd_quit, "Exit from current mode and enter prior mode", anyview)
-        add("return", self.cmd_return, "Exit to user view", ["system", "interface", "vlan"])
+        add("return", self.cmd_return, "Exit to user view",
+            ["system", "interface", "vlan", "ospf", "ospf-area", "bgp", "bfd-view"])
 
         add("display version", self.cmd_display_version, "System version", showable)
         add("display ip interface brief", self.cmd_display_ip_int_brief, "Brief IP information", showable)
@@ -95,7 +111,23 @@ class HuaweiVRP(Personality):
         add("save", self.cmd_save, "Save configuration", user)
         add("display license", self.cmd_display_license, "License information", showable)
         add("display device", self.cmd_display_device, "Device status", showable)
+        add("display ospf peer", self.cmd_display_ospf_peer, "OSPF peer information", showable)
+        add("display bgp peer", self.cmd_display_bgp_peer, "BGP peer information", showable)
+        add("display bfd session all", self.cmd_display_bfd, "All BFD sessions", showable)
         add("reboot", self.cmd_reboot, "Reboot the device", user)
+
+        add("ospf <pid>", self.cmd_ospf_view, "Enable OSPF process", system)
+        add("undo ospf <pid>", self.cmd_undo_ospf, "Disable OSPF process", system)
+        add("bgp <asn>", self.cmd_bgp_view, "Enable BGP", system)
+        add("undo bgp", self.cmd_undo_bgp, "Disable BGP", system)
+        add("bfd", self.cmd_bfd_view, "Enable BFD globally", system)
+        add("area <area>", self.cmd_ospf_area, "Configure an OSPF area", ["ospf"])
+        add("network <addr> <wildcard>", self.cmd_ospf_network, "Enable OSPF on interfaces in this network", ["ospf-area"])
+        add("peer <ip> as-number <asn>", self.cmd_bgp_peer, "Configure a BGP peer", ["bgp"])
+        add("undo peer <ip>", self.cmd_undo_bgp_peer, "Remove a BGP peer", ["bgp"])
+        add("router-id <rid>", self.cmd_bgp_router_id, "Configure router ID", ["bgp"])
+        add("ospf bfd enable", self.cmd_if_ospf_bfd, "Enable BFD on OSPF interface", ["interface"])
+        add("undo ospf bfd enable", self.cmd_if_undo_bfd, "Disable BFD on OSPF interface", ["interface"])
 
         add("sysname <name>", self.cmd_sysname, "Specify the host name", system)
         add("interface <ifname>", self.cmd_interface, "Select an interface", system)
@@ -119,7 +151,9 @@ class HuaweiVRP(Personality):
         session.mode = "system"
 
     def cmd_quit(self, session: Session, args) -> None:
-        if session.mode in ("interface", "vlan"):
+        if session.mode == "ospf-area":
+            session.mode = "ospf"
+        elif session.mode in ("interface", "vlan", "ospf", "bgp", "bfd-view"):
             session.mode = "system"
         elif session.mode == "system":
             session.mode = "user"
@@ -149,6 +183,160 @@ class HuaweiVRP(Personality):
                       f"{'PowerOn':<9}{'Registered':<11}{'Normal':<9}NA")
         session.write(f"{'9':<6}{'--':<5}{'MPUA':<14}{'Present':<9}"
                       f"{'PowerOn':<9}{'Registered':<11}{'Normal':<9}Master")
+
+    # -- routing protocols / BFD -----------------------------------------
+
+    def cmd_ospf_view(self, session: Session, args) -> None:
+        try:
+            pid = int(args["pid"])
+        except ValueError:
+            self.error_invalid(session, args["pid"], 0)
+            return
+        self.device.ospf["process"] = pid
+        session.ctx["ospf_pid"] = pid
+        session.mode = "ospf"
+
+    def cmd_undo_ospf(self, session: Session, args) -> None:
+        session.write("Warning: The OSPF process will be deleted. Continue?[Y/N]:")
+
+        def confirm(line: str) -> None:
+            if line.strip().lower() not in ("y", "yes"):
+                return
+            self.device.ospf = {"process": None, "router_id": None, "areas": {}}
+        session.pending_confirm = confirm
+
+    def cmd_ospf_area(self, session: Session, args) -> None:
+        from ..state import parse_area
+        try:
+            session.ctx["ospf_area"] = parse_area(args["area"])
+        except ValueError:
+            self.error_invalid(session, args["area"], 0)
+            return
+        session.mode = "ospf-area"
+
+    def cmd_ospf_network(self, session: Session, args) -> None:
+        from ..state import wildcard_to_prefixlen
+        try:
+            prefixlen = wildcard_to_prefixlen(args["wildcard"])
+            net = ipaddress.ip_network(f"{args['addr']}/{prefixlen}",
+                                       strict=False)
+        except ValueError:
+            self.error_invalid(session, args["addr"], 0)
+            return
+        area = session.ctx["ospf_area"]
+        for iface in self.device.interfaces.values():
+            if iface.ip and ipaddress.ip_address(iface.ip) in net:
+                self.device.ospf["areas"][iface.name] = area
+
+    def cmd_bgp_view(self, session: Session, args) -> None:
+        try:
+            asn = int(args["asn"])
+        except ValueError:
+            self.error_invalid(session, args["asn"], 0)
+            return
+        if (self.device.bgp["asn"] is not None
+                and self.device.bgp["asn"] != asn):
+            session.write("Error: The BGP is already running with another AS number.")
+            return
+        self.device.bgp["asn"] = asn
+        session.mode = "bgp"
+
+    def cmd_undo_bgp(self, session: Session, args) -> None:
+        session.write("Warning: All BGP configurations will be deleted. Continue?[Y/N]:")
+
+        def confirm(line: str) -> None:
+            if line.strip().lower() not in ("y", "yes"):
+                return
+            self.device.bgp = {"asn": None, "router_id": None, "neighbors": {}}
+        session.pending_confirm = confirm
+
+    def cmd_bgp_peer(self, session: Session, args) -> None:
+        try:
+            ipaddress.ip_address(args["ip"])
+            remote_as = int(args["asn"])
+        except ValueError:
+            self.error_invalid(session, args["ip"], 0)
+            return
+        self.device.bgp["neighbors"][args["ip"]] = remote_as
+
+    def cmd_undo_bgp_peer(self, session: Session, args) -> None:
+        self.device.bgp["neighbors"].pop(args["ip"], None)
+
+    def cmd_bgp_router_id(self, session: Session, args) -> None:
+        self.device.bgp["router_id"] = args["rid"]
+
+    def cmd_bfd_view(self, session: Session, args) -> None:
+        self.bfd_enabled = True
+        session.mode = "bfd-view"
+
+    def cmd_if_ospf_bfd(self, session: Session, args) -> None:
+        if not self.bfd_enabled:
+            session.write("Error: Please enable BFD in the system view first.")
+            return
+        self.device.get_interface(session.ctx["ifname"]).bfd = True
+
+    def cmd_if_undo_bfd(self, session: Session, args) -> None:
+        self.device.get_interface(session.ctx["ifname"]).bfd = False
+
+    def cmd_display_ospf_peer(self, session: Session, args) -> None:
+        from ..state import area_to_dotted
+        d = self.device
+        if d.ospf["process"] is None:
+            session.write("Info: OSPF process is not enabled.")
+            return
+        rid = d.effective_router_id(d.ospf)
+        session.write(f"\t OSPF Process {d.ospf['process']} with Router ID {rid}")
+        session.write("\t\t Neighbors")
+        session.write("")
+        for nb in d.ospf_neighbors():
+            session.write(f" Area {area_to_dotted(nb['area'])} interface "
+                          f"{nb['local_ip']}({nb['iface']})'s neighbors")
+            session.write(f" Router ID: {nb['router_id']}   Address: {nb['peer_ip']}")
+            session.write("   State: Full  Mode:Nbr is  Master  Priority: 1")
+            session.write(f"   DR: {nb['peer_ip']}  BDR: {nb['local_ip']}  MTU: 0")
+            session.write("   Neighbor is up for 00:05:00")
+            session.write("")
+
+    def cmd_display_bgp_peer(self, session: Session, args) -> None:
+        d = self.device
+        if d.bgp["asn"] is None:
+            session.write("Info: BGP is not enabled.")
+            return
+        rid = d.effective_router_id(d.bgp)
+        states = {ip: d.bgp_neighbor_state(ip, ras)
+                  for ip, ras in d.bgp["neighbors"].items()}
+        established = sum(1 for s, _ in states.values() if s == "Established")
+        session.write(f" BGP local router ID : {rid}")
+        session.write(f" Local AS number : {d.bgp['asn']}")
+        session.write(f" Total number of peers : {len(states)}\t\t "
+                      f"Peers in established state : {established}")
+        session.write("")
+        session.write(f"  {'Peer':<17}{'V':<3}{'AS':>10}{'MsgRcvd':>9}"
+                      f"{'MsgSent':>9}{'OutQ':>6}  {'Up/Down':<10}"
+                      f"{'State':<13}PrefRcv")
+        for peer_ip in sorted(d.bgp["neighbors"]):
+            state, prefixes = states[peer_ip]
+            state_txt = "Established" if state == "Established" else "Active"
+            updown = "00:05:00" if state == "Established" else "00:00:00"
+            session.write(f"  {peer_ip:<17}{'4':<3}"
+                          f"{d.bgp['neighbors'][peer_ip]:>10}{'10':>9}"
+                          f"{'12':>9}{'0':>6}  {updown:<10}{state_txt:<13}"
+                          f"{prefixes}")
+
+    def cmd_display_bfd(self, session: Session, args) -> None:
+        sessions = self.device.bfd_sessions()
+        if not self.bfd_enabled or not sessions:
+            session.write("Info: No BFD session exists.")
+            return
+        session.write("-" * 80)
+        session.write(f"{'Local':<7}{'Remote':<8}{'PeerIpAddr':<17}"
+                      f"{'State':<10}{'Type':<12}InterfaceName")
+        session.write("-" * 80)
+        for i, sess in enumerate(sessions, 1):
+            session.write(f"{16384 + i:<7}{16384 + i:<8}{sess['peer_ip']:<17}"
+                          f"{'Up':<10}{'S_IP_IF':<12}{sess['iface']}")
+        session.write("-" * 80)
+        session.write(f"     Total UP/DOWN Session Number : {len(sessions)}/0")
 
     def cmd_reboot(self, session: Session, args) -> None:
         session.write("Info: The system is now comparing the configuration, "
@@ -230,14 +418,46 @@ BKP 0 version information:
             if not d.vlans[vid].startswith("VLAN"):
                 session.write(f" name {d.vlans[vid]}")
             session.write("#")
+        if self.bfd_enabled:
+            session.write("bfd")
+            session.write("#")
         for iface in d.sorted_interfaces():
             session.write(f"interface {iface.name}")
             if iface.description:
                 session.write(f" description {iface.description}")
             if iface.ip:
                 session.write(f" ip address {iface.ip} {iface.netmask}")
+            if iface.bfd:
+                session.write(" ospf bfd enable")
             if not iface.admin_up:
                 session.write(" shutdown")
+            session.write("#")
+        if d.bgp["asn"] is not None:
+            session.write(f"bgp {d.bgp['asn']}")
+            if d.bgp["router_id"]:
+                session.write(f" router-id {d.bgp['router_id']}")
+            for peer_ip in sorted(d.bgp["neighbors"]):
+                session.write(f" peer {peer_ip} as-number "
+                              f"{d.bgp['neighbors'][peer_ip]}")
+            session.write("#")
+        if d.ospf["process"] is not None:
+            from ..state import area_to_dotted, wildcard_to_prefixlen
+            session.write(f"ospf {d.ospf['process']}")
+            by_area = {}
+            for ifname, area in d.ospf["areas"].items():
+                by_area.setdefault(area, []).append(ifname)
+            for area in sorted(by_area):
+                session.write(f" area {area_to_dotted(area)}")
+                emitted = set()
+                for ifname in sorted(by_area[area]):
+                    iface = d.get_interface(ifname)
+                    if iface is None or iface.network() is None:
+                        continue
+                    net = iface.network()
+                    if str(net) in emitted:
+                        continue
+                    emitted.add(str(net))
+                    session.write(f"  network {net.network_address} {net.hostmask}")
             session.write("#")
         for route in d.static_routes:
             net = ipaddress.ip_network(route.network)
@@ -258,6 +478,8 @@ BKP 0 version information:
             rows.append((f"{iface.ip}/32", "Direct", "0", "127.0.0.1", iface.name))
         for r in self.device.static_routes:
             rows.append((r.network, "Static", "60", r.next_hop, ""))
+        for net, via, ifname in self.device.ospf_routes():
+            rows.append((net, "OSPF", "10", via, ifname))
         session.write(f"         Destinations : {len(rows)}        Routes : {len(rows)}")
         session.write("")
         session.write(f"{'Destination/Mask':<20}{'Proto':<8}{'Pre':<5}{'NextHop':<17}Interface")

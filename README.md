@@ -54,6 +54,45 @@
 
 **全ベンダー共通**: 機種固有の確認プロンプト付き再起動(IOS `[confirm]`、NX-OS `(y/n)? [n]`、Junos `[yes,no] (no)`、FortiOS `(y/n)`、VRP `[Y/N]:`)。再起動で uptime がリセットされ、保留中のライセンス変更が反映される
 
+### ルーティングプロトコル(OSPF / BGP)と BFD
+
+リンクで接続されたデバイス間で、**ベンダーをまたいでネイバーが確立**します。各ベンダーの流儀でコマンドを入力してください:
+
+| | OSPF 設定 | BGP 設定 | BFD 設定 |
+|---|---|---|---|
+| IOS/IOS-XE, EOS | `router ospf 1` + `network A W area 0`、または `ip ospf 1 area 0`(IF) | `router bgp 65001` + `neighbor IP remote-as AS` | `bfd interval 300 min_rx 300 multiplier 3`(IF) |
+| NX-OS | `feature ospf` → `router ospf 1` + `ip router ospf 1 area 0`(IF) | `feature bgp` → 同上 | `feature bfd` → 同上 |
+| Junos | `set protocols ospf area 0 interface ge-0/0/0` | `set routing-options autonomous-system` + `set protocols bgp group G neighbor IP peer-as AS` | `... interface X bfd-liveness-detection minimum-interval 300` |
+| VRP | `ospf 1` → `area 0` → `network A W` | `bgp 65001` → `peer IP as-number AS` | `bfd`(system)→ `ospf bfd enable`(IF) |
+| FortiOS | `config router ospf` → `config area` / `config network` | `config router bgp` → `set as` + `config neighbor` | `set bfd enable`(IF) |
+
+**確立条件を忠実に判定**します:
+
+- **OSPF**: 両端がリンクの同一サブネット・同一エリアで有効なら Full。エリア不一致・インターフェース down で隣接が落ちる。隣接が Full になると相手の connected 経路が O ルートとして各ベンダーのルーティングテーブル表示に載る(直接隣接からの1ホップ学習。エリア全体のフラッディングは簡略化)
+- **BGP**: 相手デバイスが到達可能で、AS 番号が双方の `remote-as` 設定と一致し、相手にも自分向きの neighbor 設定があるときだけ Established(それ以外は Active のまま)
+- **BFD**: リンク両端で有効なときだけセッション Up。NX-OS は `feature bfd`、VRP はグローバル `bfd` が前提(実機同様のエラーを返す)
+
+確認コマンド: `show ip ospf neighbor` / `show ospf neighbor` / `display ospf peer` / `get router info ospf neighbor`、`show ip bgp summary` / `show bgp summary` / `display bgp peer` / `get router info bgp summary`、`show bfd neighbors` / `show bfd session` / `display bfd session all` / `get router info bfd neighbor`
+
+### スタック(C9200/C9300)
+
+- `switch 2 provision c9300-24t`(config)でメンバー追加 → Gi2/0/1〜24 が生える。`no switch 2 provision` で削除(Active は削除不可)
+- `switch 2 priority 15`(exec、y/n 確認付き)で優先度変更 → `show switch` の Active/Standby/Member ロールが優先度順に再計算される
+- `show inventory` はメンバーごとに NAME: "Switch N" ブロックを表示
+
+### SRX セキュリティポリシー
+
+- `set security policies from-zone trust to-zone untrust policy P match source-address / destination-address / application` + `then permit|deny|reject`
+- **commit 時バリデーション**: match/then が欠けると `error: Missing mandatory statement`、未定義ゾーン参照は `error: Security zone ... does not exist` で `configuration check-out failed`(設定は反映されない)
+- `show security policies`(ポリシー無しなら `Default policy: deny-all`)
+
+### FortiGate VDOM
+
+- `config system global` → `set vdom-mode multi-vdom` で有効化(ログアウト相当でトップレベルが `config vdom` / `config global` だけになる)
+- `config vdom` → `edit dmz` で VDOM 作成・進入(プロンプトが `FGT1 (dmz) #` になり、その中で firewall policy 等を設定)、`end` で抜ける
+- インターフェースの `set vdom <name>`(未定義 VDOM は datasource エラー)、root VDOM は削除不可、`get system status` に VDOM モード・現在の VDOM を表示
+- ※ 簡略化: インターフェース/ポリシーテーブル自体は VDOM 間で共有(所属記録のみ)
+
 ## 使い方
 
 ### 1. 単体デバイスの対話コンソール

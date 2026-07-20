@@ -15,6 +15,26 @@ def _random_mac() -> str:
     return ":".join(f"{o:02x}" for o in octets)
 
 
+def parse_area(text: str) -> int:
+    """OSPF area in either notation ("0" / "0.0.0.0") -> integer."""
+    if "." in text:
+        return int(ipaddress.ip_address(text))
+    return int(text)
+
+
+def area_to_dotted(area: int) -> str:
+    return str(ipaddress.ip_address(area))
+
+
+def wildcard_to_prefixlen(wildcard: str) -> int:
+    """Inverse-mask wildcard ("0.0.0.255") -> prefix length (24)."""
+    octets = wildcard.split(".")
+    if len(octets) != 4:
+        raise ValueError(wildcard)
+    mask = ".".join(str(255 - int(o)) for o in octets)
+    return ipaddress.ip_network(f"0.0.0.0/{mask}").prefixlen
+
+
 @dataclass
 class Interface:
     name: str
@@ -34,6 +54,9 @@ class Interface:
     mode: str = "access"              # "access" | "trunk"
     access_vlan: int = 1
     trunk_allowed: str = "1-4094"
+    # BFD enabled on this interface (sessions form when both link ends
+    # have it enabled).
+    bfd: bool = False
 
     @property
     def oper_up(self) -> bool:
@@ -86,6 +109,12 @@ class DeviceState:
         self.vlans: Dict[int, str] = {1: "default"}
         self.static_routes: List[StaticRoute] = []
         self.domain_name: str = ""
+        # Routing protocol state, vendor-neutral.  "areas" maps interface
+        # name -> integer OSPF area; "neighbors" maps peer IP -> remote AS.
+        self.ospf: Dict[str, object] = {"process": None, "router_id": None,
+                                        "areas": {}}
+        self.bgp: Dict[str, object] = {"asn": None, "router_id": None,
+                                       "neighbors": {}}
         self.boot_time: float = time.time()
         # Vendor-specific state (e.g. Junos security zones) keyed by the
         # personality that owns it; kept here so config models that
@@ -139,6 +168,39 @@ class DeviceState:
         # Standalone device: anything on a directly connected subnet
         # other than our own address is assumed absent.
         return False
+
+    # -- routing protocol views ------------------------------------------
+
+    def effective_router_id(self, proto: dict) -> str:
+        """Explicit router-id, else highest loopback IP, else highest IP."""
+        if proto.get("router_id"):
+            return proto["router_id"]
+        loopbacks = [i.ip for i in self.interfaces.values()
+                     if i.ip and i.name.lower().startswith("lo")]
+        candidates = loopbacks or [i.ip for i in self.interfaces.values() if i.ip]
+        if not candidates:
+            return "0.0.0.0"
+        return max(candidates, key=lambda ip: int(ipaddress.ip_address(ip)))
+
+    def ospf_neighbors(self) -> list:
+        if self.topology is None:
+            return []
+        return self.topology.ospf_neighbors(self)
+
+    def ospf_routes(self) -> list:
+        if self.topology is None:
+            return []
+        return self.topology.ospf_routes(self)
+
+    def bgp_neighbor_state(self, peer_ip: str, remote_as: int):
+        if self.topology is None:
+            return ("Active", 0)
+        return self.topology.bgp_state(self, peer_ip, remote_as)
+
+    def bfd_sessions(self) -> list:
+        if self.topology is None:
+            return []
+        return self.topology.bfd_sessions(self)
 
     # -- misc -------------------------------------------------------------
 
