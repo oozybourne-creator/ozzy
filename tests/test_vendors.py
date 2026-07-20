@@ -356,6 +356,112 @@ class CiscoNXOSTest(unittest.TestCase):
         self.assertIn("100.00% packet loss", out)
 
 
+class HardwareProfileTest(unittest.TestCase):
+    def test_c9300_profile(self):
+        dev, s, term = make_device("cisco_ios", "SW1", model="c9300")
+        self.assertIsNotNone(dev.state.get_interface("GigabitEthernet1/0/1"))
+        self.assertIsNotNone(dev.state.get_interface("GigabitEthernet1/0/24"))
+        run(s, term, "enable")
+        out = run(s, term, "show version")
+        self.assertIn("Cisco IOS XE Software, Version 17.06.05", out)
+        self.assertIn("CAT9K_IOSXE", out)
+        self.assertIn("C9300-24T", out)
+        self.assertIn("[Bengaluru]", out)
+
+    def test_c9200_profile(self):
+        dev, s, term = make_device("cisco_ios", "SW2", model="9200")
+        out = run(s, term, "show version")
+        self.assertIn("CAT9K_LITE_IOSXE", out)
+        self.assertIn("C9200-24T", out)
+
+    def test_c8300_profile(self):
+        dev, s, term = make_device("cisco_ios", "ER1", model="c8300")
+        self.assertIsNotNone(dev.state.get_interface("GigabitEthernet0/0/0"))
+        self.assertIsNotNone(dev.state.get_interface("GigabitEthernet0/0/5"))
+        out = run(s, term, "show version")
+        self.assertIn("C8300-1N1S-6T", out)
+        self.assertIn("c8000be", out)
+        self.assertIn("[Cupertino]", out)  # default 17.9.4
+
+    def test_os_version_selection(self):
+        dev, s, term = make_device("cisco_ios", "SW1",
+                                   model="c9300", os_version="17.12.3")
+        out = run(s, term, "show version")
+        self.assertIn("Version 17.12.3", out)
+        self.assertIn("[Dublin]", out)
+
+    def test_os_version_partial_match(self):
+        dev, s, term = make_device("cisco_ios", "SW1",
+                                   model="c9300", os_version="17.9")
+        out = run(s, term, "show version")
+        self.assertIn("Version 17.9.4", out)
+
+    def test_unknown_model_rejected(self):
+        with self.assertRaises(ValueError) as ctx:
+            make_device("cisco_ios", "X", model="c6500")
+        self.assertIn("available:", str(ctx.exception))
+
+    def test_unknown_version_rejected(self):
+        with self.assertRaises(ValueError):
+            make_device("cisco_ios", "X", model="c9300", os_version="12.2")
+
+    def test_classic_ios_profile(self):
+        dev, s, term = make_device("cisco_ios", "R1", model="iosv")
+        out = run(s, term, "show version")
+        self.assertIn("Version 15.9(3)M6", out)
+        self.assertNotIn("IOS XE", out)
+
+    def test_srx345_profile(self):
+        dev, s, term = make_device("juniper_junos", "srx1", model="srx345")
+        self.assertIsNotNone(dev.state.get_interface("ge-0/0/15"))
+        self.assertIsNotNone(dev.state.get_interface("fxp0"))
+        out = run(s, term, "show version")
+        self.assertIn("Model: srx345", out)
+
+    def test_nexus9200_profile(self):
+        dev, s, term = make_device("cisco_nxos", "N1", model="n9200")
+        self.assertIsNotNone(dev.state.get_interface("Ethernet1/36"))
+        out = run(s, term, "show version")
+        self.assertIn("C9236C", out)
+
+    def test_nxos_93_image_name(self):
+        dev, s, term = make_device("cisco_nxos", "N1", os_version="9.3(13)")
+        out = run(s, term, "show version")
+        self.assertIn("nxos.9.3.13.bin", out)
+        self.assertIn("version 9.3(13)", out)
+
+    def test_fortigate_100f_profile(self):
+        dev, s, term = make_device("fortios", "FGT1", model="100f")
+        self.assertIsNotNone(dev.state.get_interface("wan1"))
+        self.assertIsNotNone(dev.state.get_interface("port16"))
+        out = run(s, term, "get system status")
+        self.assertIn("Version: FortiGate-100F", out)
+
+    def test_fortios_version_selection(self):
+        dev, s, term = make_device("fortios", "FGT1", os_version="v7.2")
+        out = run(s, term, "get system status")
+        self.assertIn("v7.2.8,build1639", out)
+        self.assertIn("Branch point: 1639", out)
+
+    def test_topology_json_model_selection(self):
+        from netsim.topology import Topology
+        topo = Topology.from_dict({
+            "devices": [
+                {"name": "SW1", "vendor": "cisco_ios", "model": "c9300",
+                 "os_version": "17.6.5"},
+                {"name": "FW1", "vendor": "juniper_junos", "model": "srx345"},
+            ],
+        })
+        self.assertEqual(topo.devices["SW1"].personality.model, "C9300-24T")
+        self.assertEqual(topo.devices["FW1"].personality.model, "srx345")
+
+    def test_natural_interface_sort(self):
+        dev, s, term = make_device("cisco_ios", "SW1", model="c9300")
+        names = [i.name for i in dev.state.sorted_interfaces()]
+        self.assertLess(names.index("GigabitEthernet1/0/2"),
+                        names.index("GigabitEthernet1/0/10"))
+
+
 class TopologyTest(unittest.TestCase):
     def _topo(self):
         from netsim.topology import Topology

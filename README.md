@@ -115,6 +115,37 @@ juniper_junos    Juniper Junos
 
 エイリアス(`cisco`、`ios`、`nxos`、`nexus`、`junos`、`arista`、`eos`、`huawei`、`vrp`、`fortigate`、`fortinet`)も使えます。
 
+### 5. 機種(ハードウェアモデル)と OS バージョンの選択
+
+各ベンダーは複数のハードウェアプロファイルを持ち、`--model` / `--os-version`(トポロジ JSON では `"model"` / `"os_version"`)で選択できます。機種によって初期インターフェース構成と `show version` 等の出力が変わります。
+
+| ベンダー | モデル | 初期インターフェース | 選択可能OS |
+|---|---|---|---|
+| `cisco_ios` | `csr1000v`(デフォルト) | Gi0/0〜0/2, Lo0 | IOS-XE 17.3.5 / 16.12.4 |
+| | `c9200`(Catalyst 9200) | Gi1/0/1〜1/0/24 | IOS-XE 17.6.5 / 17.9.4 / 17.3.5 |
+| | `c9300`(Catalyst 9300) | Gi1/0/1〜1/0/24 | IOS-XE 17.6.5 / 17.9.4 / 17.12.3 |
+| | `c8300`(Catalyst 8300) | Gi0/0/0〜0/0/5, Lo0 | IOS-XE 17.9.4 / 17.6.5 / 17.12.3 |
+| | `iosv`(classic IOS) | Gi0/0〜0/2, Lo0 | IOS 15.9(3)M6 / 15.7(3)M3 |
+| `cisco_nxos` | `n9300v`(デフォルト) | Eth1/1〜1/3, mgmt0 | NX-OS 10.3(3) / 10.2(5) / 9.3(13) |
+| | `n9200`(Nexus 9236C) | Eth1/1〜1/36, mgmt0 | NX-OS 10.3(3) / 10.2(5) / 9.3(13) |
+| `juniper_junos` | `vsrx`(デフォルト) | ge-0/0/0〜0/0/2, lo0 | Junos 21.4R3.15 / 22.4R2.8 / 20.4R3.8 |
+| | `srx345` | ge-0/0/0〜0/0/15, fxp0, lo0 | Junos 21.4R3.15 / 22.4R2.8 / 20.4R3.8 |
+| `fortios` | `fortigate-vm64`(デフォルト) | port1〜4 | FortiOS 7.4.4 / 7.2.8 / 7.0.14 |
+| | `fortigate-100f` | wan1/2, dmz, mgmt, port1〜16 | FortiOS 7.4.4 / 7.2.8 / 7.0.14 |
+
+```console
+$ python -m netsim console --vendor cisco --model c9300 --os-version 17.12.3
+$ python -m netsim serve --vendor junos --model srx345 --port 2010
+```
+
+モデル名は大文字小文字・記号を無視して照合し、エイリアス(`9300`、`cat9300`、`srx`、`nexus9200`、`100f` など)も使えます。OS バージョンは部分一致でも指定可能です(`--os-version 17.9` → 17.9.4)。一覧は:
+
+```console
+$ python -m netsim list-models [vendor]
+```
+
+IOS-XE ではバージョンに応じたリリース名([Amsterdam] / [Bengaluru] / [Cupertino] / [Dublin])、NX-OS では 9.x / 10.x でのイメージファイル名の違い(`nxos.9.3.13.bin` / `nxos64-cs.10.3.3.bin`)も再現します。実機モデル指定のトポロジ例は `examples/hardware.json`(C8300 + C9300 + C9200 + SRX345 + Nexus 9236C の5台構成)を参照してください。
+
 ## アーキテクチャ
 
 ```

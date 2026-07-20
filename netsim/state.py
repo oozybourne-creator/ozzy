@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ipaddress
 import random
+import re
 import time
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional
@@ -97,7 +98,10 @@ class DeviceState:
         return None
 
     def sorted_interfaces(self) -> List[Interface]:
-        return [self.interfaces[k] for k in sorted(self.interfaces)]
+        def natural(name: str):
+            return [int(t) if t.isdigit() else t
+                    for t in re.split(r"(\d+)", name)]
+        return [self.interfaces[k] for k in sorted(self.interfaces, key=natural)]
 
     # -- routing / reachability ------------------------------------------
 

@@ -6,7 +6,7 @@ import ipaddress
 from typing import Dict
 
 from ..engine import Session
-from .base import Personality
+from .base import HardwareProfile, Personality
 from .ifnames import expand
 
 MODES = ("exec", "priv", "config", "config-if", "config-vlan")
@@ -14,6 +14,15 @@ CONFIG_MODES = ("config", "config-if", "config-vlan")
 
 IF_PREFIXES = ("GigabitEthernet", "FastEthernet", "TenGigabitEthernet",
                "Ethernet", "Loopback", "Vlan", "Serial")
+
+# IOS-XE release code names, keyed by major.minor.
+XE_RELEASE_NAMES = {
+    "16.12": "Gibraltar",
+    "17.3": "Amsterdam",
+    "17.6": "Bengaluru",
+    "17.9": "Cupertino",
+    "17.12": "Dublin",
+}
 
 
 def _mask_to_prefixlen(mask: str) -> int:
@@ -23,10 +32,58 @@ def _mask_to_prefixlen(mask: str) -> int:
 class CiscoIOS(Personality):
     name = "cisco_ios"
     display_name = "Cisco IOS"
-    default_interfaces = ("GigabitEthernet0/0", "GigabitEthernet0/1",
-                          "GigabitEthernet0/2", "Loopback0")
-    version = "15.9(3)M6"
-    model = "CSR1000V"
+
+    profiles = {
+        "csr1000v": HardwareProfile(
+            key="csr1000v", model="CSR1000V",
+            interfaces=("GigabitEthernet0/0", "GigabitEthernet0/1",
+                        "GigabitEthernet0/2", "Loopback0"),
+            versions=("17.3.5", "16.12.4"),
+            aliases=("csr", "csr1kv"),
+            extra={"family": "iosxe", "sw_name": "CSR1000V",
+                   "image": "X86_64_LINUX_IOSD-UNIVERSALK9-M",
+                   "proc": "cisco CSR1000V (VXE) processor (revision VXE) "
+                           "with 2190795K/3075K bytes of memory."}),
+        "c9200": HardwareProfile(
+            key="c9200", model="C9200-24T",
+            interfaces=tuple(f"GigabitEthernet1/0/{i}" for i in range(1, 25)),
+            versions=("17.6.5", "17.9.4", "17.3.5"),
+            aliases=("cat9200", "catalyst9200", "9200"),
+            extra={"family": "iosxe", "sw_name": "Catalyst L3 Switch",
+                   "image": "CAT9K_LITE_IOSXE",
+                   "proc": "cisco C9200-24T (ARM64) processor with "
+                           "599997K/3071K bytes of memory."}),
+        "c9300": HardwareProfile(
+            key="c9300", model="C9300-24T",
+            interfaces=tuple(f"GigabitEthernet1/0/{i}" for i in range(1, 25)),
+            versions=("17.6.5", "17.9.4", "17.12.3"),
+            aliases=("cat9300", "catalyst9300", "9300"),
+            extra={"family": "iosxe", "sw_name": "Catalyst L3 Switch",
+                   "image": "CAT9K_IOSXE",
+                   "proc": "cisco C9300-24T (X86) processor with "
+                           "1300000K/6147K bytes of memory."}),
+        "c8300": HardwareProfile(
+            key="c8300", model="C8300-1N1S-6T",
+            interfaces=tuple(f"GigabitEthernet0/0/{i}" for i in range(6))
+                       + ("Loopback0",),
+            versions=("17.9.4", "17.6.5", "17.12.3"),
+            aliases=("cat8300", "catalyst8300", "8300"),
+            extra={"family": "iosxe", "sw_name": "c8000be",
+                   "image": "X86_64_LINUX_IOSD-UNIVERSALK9-M",
+                   "proc": "cisco C8300-1N1S-6T (1RU) processor with "
+                           "3763002K/6147K bytes of memory."}),
+        "iosv": HardwareProfile(
+            key="iosv", model="IOSv",
+            interfaces=("GigabitEthernet0/0", "GigabitEthernet0/1",
+                        "GigabitEthernet0/2", "Loopback0"),
+            versions=("15.9(3)M6", "15.7(3)M3"),
+            aliases=("ios15", "classic"),
+            extra={"family": "ios", "sw_name": "IOSv",
+                   "image": "VIOS-ADVENTERPRISEK9-M",
+                   "proc": "cisco IOSv (revision 1.0) with "
+                           "460017K/65536K bytes of memory."}),
+    }
+    default_profile = "csr1000v"
 
     # -- session ----------------------------------------------------------
 
@@ -157,19 +214,45 @@ class CiscoIOS(Personality):
 
     def cmd_show_version(self, session: Session, args) -> None:
         d = self.device
-        session.write_block(f"""\
-Cisco IOS Software, {self.model} Software (X86_64_LINUX_IOSD-UNIVERSALK9-M), Version {self.version}, RELEASE SOFTWARE (fc2)
+        extra = self.profile.extra
+        gige = len([i for i in d.interfaces if "GigabitEthernet" in i])
+        if extra.get("family") == "iosxe":
+            padded = ".".join(p.zfill(2) for p in self.version.split("."))
+            major_minor = ".".join(self.version.split(".")[:2])
+            release = XE_RELEASE_NAMES.get(major_minor, "")
+            release_tag = f" [{release}]" if release else ""
+            session.write_block(f"""\
+Cisco IOS XE Software, Version {padded}
+Cisco IOS Software{release_tag}, {extra['sw_name']} Software ({extra['image']}), Version {self.version}, RELEASE SOFTWARE (fc2)
+Technical Support: http://www.cisco.com/techsupport
+Copyright (c) 1986-2023 by Cisco Systems, Inc.
+
+ROM: IOS-XE ROMMON
+
+{d.hostname} uptime is {d.uptime_text()}
+Uptime for this control processor is {d.uptime_text()}
+System image file is "flash:packages.conf"
+
+{extra['proc']}
+{gige} Gigabit Ethernet interfaces
+2048K bytes of non-volatile configuration memory.
+
+Configuration register is 0x102
+""")
+        else:
+            session.write_block(f"""\
+Cisco IOS Software, {extra['sw_name']} Software ({extra['image']}), Version {self.version}, RELEASE SOFTWARE (fc2)
 Technical Support: http://www.cisco.com/techsupport
 Copyright (c) 1986-2023 by Cisco Systems, Inc.
 
 {d.hostname} uptime is {d.uptime_text()}
-System image file is "bootflash:packages.conf"
+System image file is "flash0:/vios-adventerprisek9-m"
 
-cisco {self.model} (VXE) processor with 2190795K/3075K bytes of memory.
-{len([i for i in d.interfaces if i.startswith('Gig')])} Gigabit Ethernet interfaces
-32768K bytes of non-volatile configuration memory.
+{extra['proc']}
+{gige} Gigabit Ethernet interfaces
+256K bytes of non-volatile configuration memory.
 
-Configuration register is 0x2102
+Configuration register is 0x0
 """)
 
     def cmd_show_ip_int_brief(self, session: Session, args) -> None:

@@ -13,6 +13,7 @@ import ipaddress
 from typing import Set
 
 from ..engine import Session
+from .base import HardwareProfile
 from .cisco_ios import CiscoIOS
 from .ifnames import expand
 
@@ -21,17 +22,33 @@ IF_PREFIXES = ("Ethernet", "mgmt", "loopback", "port-channel", "Vlan")
 AVAILABLE_FEATURES = ("bgp", "ospf", "eigrp", "interface-vlan", "hsrp",
                       "lacp", "vpc", "pim", "bfd")
 
+_NXOS_VERSIONS = ("10.3(3)", "10.2(5)", "9.3(13)")
+
 
 class CiscoNXOS(CiscoIOS):
     name = "cisco_nxos"
     display_name = "Cisco NX-OS"
-    default_interfaces = ("Ethernet1/1", "Ethernet1/2", "Ethernet1/3", "mgmt0")
-    version = "10.3(3)"
-    model = "Nexus9000 C9300v"
 
-    def __init__(self, device):
+    profiles = {
+        "n9300v": HardwareProfile(
+            key="n9300v", model="Nexus9000 C9300v",
+            interfaces=("Ethernet1/1", "Ethernet1/2", "Ethernet1/3", "mgmt0"),
+            versions=_NXOS_VERSIONS,
+            aliases=("9300v", "nexus9300v"),
+            extra={"cpu": "Intel(R) Xeon(R) Platinum CPU with 8154836 kB of memory."}),
+        "n9200": HardwareProfile(
+            key="n9200", model="Nexus9000 C9236C",
+            interfaces=tuple(f"Ethernet1/{i}" for i in range(1, 37)) + ("mgmt0",),
+            versions=_NXOS_VERSIONS,
+            aliases=("nexus9200", "9236c", "n9k-c9236c", "9200"),
+            extra={"cpu": "Intel(R) Xeon(R) CPU D-1528 @ 1.90GHz with "
+                          "16400744 kB of memory."}),
+    }
+    default_profile = "n9300v"
+
+    def __init__(self, device, model=None, os_version=None):
         self.features: Set[str] = set()
-        super().__init__(device)
+        super().__init__(device, model=model, os_version=os_version)
 
     # NX-OS logs straight into privileged EXEC.
     def initial_mode(self) -> str:
@@ -79,6 +96,10 @@ class CiscoNXOS(CiscoIOS):
 
     def cmd_show_version(self, session: Session, args) -> None:
         d = self.device
+        dotted = self.version.replace("(", ".").replace(")", "")
+        # 9.x images are named nxos.*, 10.x+ images nxos64-cs.*
+        image = (f"nxos64-cs.{dotted}.bin" if not self.version.startswith("9")
+                 else f"nxos.{dotted}.bin")
         session.write_block(f"""\
 Cisco Nexus Operating System (NX-OS) Software
 TAC support: http://www.cisco.com/tac
@@ -88,12 +109,12 @@ All rights reserved.
 Software
   BIOS: version
   NXOS: version {self.version}
-  NXOS image file is: bootflash:///nxos64-cs.{self.version.replace('(', '.').replace(')', '')}.bin
+  NXOS image file is: bootflash:///{image}
   NXOS compile time: 4/20/2023 12:00:00
 
 Hardware
   cisco {self.model} Chassis
-  Intel(R) Xeon(R) Platinum CPU with 8154836 kB of memory.
+  {self.profile.extra['cpu']}
   Processor Board ID 9SIM00000A1
 
   Device name: {d.hostname}

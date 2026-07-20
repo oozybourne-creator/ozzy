@@ -49,10 +49,12 @@ class Topology:
 
     def add_device(self, name: str, vendor: str,
                    port: Optional[int] = None,
-                   interfaces: Optional[dict] = None) -> SimDevice:
+                   interfaces: Optional[dict] = None,
+                   model: Optional[str] = None,
+                   os_version: Optional[str] = None) -> SimDevice:
         cls = resolve_vendor(vendor)
         state = DeviceState(hostname=name, vendor=cls.name)
-        personality = cls(state)
+        personality = cls(state, model=model, os_version=os_version)
         if interfaces:
             for ifname, conf in interfaces.items():
                 iface = state.get_interface(ifname, create=True)
@@ -93,7 +95,9 @@ class Topology:
         for dev in data.get("devices", []):
             topo.add_device(dev["name"], dev["vendor"],
                             port=dev.get("port"),
-                            interfaces=dev.get("interfaces"))
+                            interfaces=dev.get("interfaces"),
+                            model=dev.get("model"),
+                            os_version=dev.get("os_version"))
         for link in data.get("links", []):
             topo.add_link(link[0], link[1])
         return topo

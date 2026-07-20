@@ -12,17 +12,31 @@ import ipaddress
 from typing import Dict
 
 from ..engine import Session
-from .base import Personality
+from .base import HardwareProfile, Personality
 
 USER = "admin"
+
+_JUNOS_VERSIONS = ("21.4R3.15", "22.4R2.8", "20.4R3.8")
 
 
 class JuniperJunos(Personality):
     name = "juniper_junos"
     display_name = "Juniper Junos"
-    default_interfaces = ("ge-0/0/0", "ge-0/0/1", "ge-0/0/2", "lo0")
-    version = "21.4R3.15"
-    model = "vSRX"
+
+    profiles = {
+        "vsrx": HardwareProfile(
+            key="vsrx", model="vSRX",
+            interfaces=("ge-0/0/0", "ge-0/0/1", "ge-0/0/2", "lo0"),
+            versions=_JUNOS_VERSIONS),
+        "srx345": HardwareProfile(
+            key="srx345", model="srx345",
+            # 8 onboard RJ45 + 8 SFP ports, dedicated fxp0 management port
+            interfaces=tuple(f"ge-0/0/{i}" for i in range(16))
+                       + ("fxp0", "lo0"),
+            versions=_JUNOS_VERSIONS,
+            aliases=("srx", "srx-345")),
+    }
+    default_profile = "vsrx"
 
     # -- session ----------------------------------------------------------
 

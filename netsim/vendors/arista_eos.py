@@ -9,6 +9,7 @@ few EOS-specific commands.
 from __future__ import annotations
 
 from ..engine import Session
+from .base import HardwareProfile
 from .cisco_ios import CiscoIOS
 
 IF_PREFIXES = ("Ethernet", "Management", "Loopback", "Vlan", "Port-Channel")
@@ -17,9 +18,15 @@ IF_PREFIXES = ("Ethernet", "Management", "Loopback", "Vlan", "Port-Channel")
 class AristaEOS(CiscoIOS):
     name = "arista_eos"
     display_name = "Arista EOS"
-    default_interfaces = ("Ethernet1", "Ethernet2", "Ethernet3", "Management1")
-    version = "4.30.4M"
-    model = "vEOS-lab"
+
+    profiles = {
+        "veos": HardwareProfile(
+            key="veos", model="vEOS-lab",
+            interfaces=("Ethernet1", "Ethernet2", "Ethernet3", "Management1"),
+            versions=("4.30.4M", "4.28.10.1M", "4.32.2F"),
+            aliases=("veos-lab",)),
+    }
+    default_profile = "veos"
 
     def banner(self) -> str:
         return ""

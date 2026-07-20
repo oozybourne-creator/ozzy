@@ -74,7 +74,9 @@ async def serve_topology(topo: Topology, host: str = "127.0.0.1") -> None:
 
         server = await asyncio.start_server(make_handler(dev), host, dev.port)
         servers.append(server)
-        print(f"  {name:<12} {dev.personality.display_name:<15} telnet {host} {dev.port}")
+        p = dev.personality
+        print(f"  {name:<12} {p.display_name:<17} {p.model:<18} "
+              f"{p.version:<12} telnet {host} {dev.port}")
     if not servers:
         raise SystemExit("no device in the topology has a 'port' configured")
     print("Ready. Connect with: telnet/nc to the ports above. Ctrl-C to stop.")

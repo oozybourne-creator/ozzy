@@ -1,0 +1,61 @@
+{
+  "devices": [
+    {
+      "name": "ER1",
+      "vendor": "cisco_ios",
+      "model": "c8300",
+      "os_version": "17.9.4",
+      "port": 3001,
+      "interfaces": {
+        "GigabitEthernet0/0/0": {"ip": "10.1.0.1/30", "description": "to FW1"},
+        "GigabitEthernet0/0/1": {"ip": "10.1.0.5/30", "description": "to CORE1"}
+      }
+    },
+    {
+      "name": "CORE1",
+      "vendor": "cisco_ios",
+      "model": "c9300",
+      "os_version": "17.6.5",
+      "port": 3002,
+      "interfaces": {
+        "GigabitEthernet1/0/1": {"ip": "10.1.0.6/30", "description": "to ER1"},
+        "GigabitEthernet1/0/2": {"ip": "10.1.0.9/30", "description": "to ACC1"}
+      }
+    },
+    {
+      "name": "ACC1",
+      "vendor": "cisco_ios",
+      "model": "c9200",
+      "port": 3003,
+      "interfaces": {
+        "GigabitEthernet1/0/1": {"ip": "10.1.0.10/30", "description": "to CORE1"}
+      }
+    },
+    {
+      "name": "FW1",
+      "vendor": "juniper_junos",
+      "model": "srx345",
+      "os_version": "22.4R2.8",
+      "port": 3004,
+      "interfaces": {
+        "ge-0/0/0": {"ip": "10.1.0.2/30", "description": "to ER1"},
+        "fxp0": {"ip": "172.16.0.10/24"}
+      }
+    },
+    {
+      "name": "DC1",
+      "vendor": "cisco_nxos",
+      "model": "n9200",
+      "os_version": "10.2(5)",
+      "port": 3005,
+      "interfaces": {
+        "Ethernet1/1": {"ip": "10.1.0.13/30", "description": "to CORE1"}
+      }
+    }
+  ],
+  "links": [
+    ["ER1:GigabitEthernet0/0/0", "FW1:ge-0/0/0"],
+    ["ER1:GigabitEthernet0/0/1", "CORE1:GigabitEthernet1/0/1"],
+    ["CORE1:GigabitEthernet1/0/2", "ACC1:GigabitEthernet1/0/1"]
+  ]
+}

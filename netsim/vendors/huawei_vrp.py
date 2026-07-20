@@ -7,7 +7,7 @@ from typing import Dict
 
 from ..engine import Session
 from ..state import StaticRoute
-from .base import Personality
+from .base import HardwareProfile, Personality
 from .ifnames import expand
 
 MODES = ("user", "system", "interface", "vlan")
@@ -21,10 +21,16 @@ def _mask_to_prefixlen(mask: str) -> int:
 class HuaweiVRP(Personality):
     name = "huawei_vrp"
     display_name = "Huawei VRP"
-    default_interfaces = ("GigabitEthernet0/0/0", "GigabitEthernet0/0/1",
-                          "GigabitEthernet0/0/2", "LoopBack0")
-    version = "8.180 (NE40E V800R011C00SPC607B607)"
-    model = "NE40E"
+
+    profiles = {
+        "ne40e": HardwareProfile(
+            key="ne40e", model="NE40E",
+            interfaces=("GigabitEthernet0/0/0", "GigabitEthernet0/0/1",
+                        "GigabitEthernet0/0/2", "LoopBack0"),
+            versions=("8.180 (NE40E V800R011C00SPC607B607)",
+                      "8.210 (NE40E V800R021C00SPC600)")),
+    }
+    default_profile = "ne40e"
 
     # -- session ----------------------------------------------------------
 

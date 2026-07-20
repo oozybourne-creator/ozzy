@@ -13,10 +13,14 @@ from typing import Dict
 
 from ..engine import Session
 from ..state import StaticRoute
-from .base import Personality
+from .base import HardwareProfile, Personality
 
 MODES = ("top", "if_config", "if_edit", "global_config",
          "static_config", "static_edit")
+
+_FORTIOS_VERSIONS = ("v7.4.4,build2662,240514",
+                     "v7.2.8,build1639,240502",
+                     "v7.0.14,build0601,240320")
 
 
 def _mask_to_prefixlen(mask: str) -> int:
@@ -26,14 +30,26 @@ def _mask_to_prefixlen(mask: str) -> int:
 class FortiOS(Personality):
     name = "fortios"
     display_name = "Fortinet FortiOS"
-    default_interfaces = ("port1", "port2", "port3", "port4")
-    version = "v7.4.4,build2662,240514"
-    model = "FortiGate-VM64"
 
-    def __init__(self, device):
+    profiles = {
+        "fortigate-vm64": HardwareProfile(
+            key="fortigate-vm64", model="FortiGate-VM64",
+            interfaces=("port1", "port2", "port3", "port4"),
+            versions=_FORTIOS_VERSIONS,
+            aliases=("vm64", "fgvm64")),
+        "fortigate-100f": HardwareProfile(
+            key="fortigate-100f", model="FortiGate-100F",
+            interfaces=("wan1", "wan2", "dmz", "mgmt")
+                       + tuple(f"port{i}" for i in range(1, 17)),
+            versions=_FORTIOS_VERSIONS,
+            aliases=("100f", "fg100f")),
+    }
+    default_profile = "fortigate-vm64"
+
+    def __init__(self, device, model=None, os_version=None):
         # seq -> StaticRoute, mirrors device.static_routes for edit/delete
         self._route_seqs: Dict[int, StaticRoute] = {}
-        super().__init__(device)
+        super().__init__(device, model=model, os_version=os_version)
 
     # -- session ----------------------------------------------------------
 
@@ -306,6 +322,12 @@ class FortiOS(Personality):
 
     def cmd_get_status(self, session: Session, args) -> None:
         d = self.device
+        build = self.version.split("build")[1].split(",")[0] \
+            if "build" in self.version else "0000"
+        is_vm = "VM" in self.model
+        serial = "FGVMEVSIM0000001" if is_vm else "FG100FSIM0000001"
+        resources = ("VM Resources: 1 CPU/1 allowed, 1994 MB RAM\n"
+                     if is_vm else "")
         session.write_block(f"""\
 Version: {self.model} {self.version} (GA.F)
 First GA patch build date: 240514
@@ -313,10 +335,9 @@ Security Level: 1
 Firmware Signature: certified
 Virus-DB: 92.04594(2022-12-01 01:01)
 IPS-DB: 6.00741(2015-12-01 02:30)
-Serial-Number: FGVMEVSIM0000001
+Serial-Number: {serial}
 License Status: Valid
-VM Resources: 1 CPU/1 allowed, 1994 MB RAM
-Log hard disk: Not available
+{resources}Log hard disk: Not available
 Hostname: {d.hostname}
 Operation Mode: NAT
 Current virtual domain: root
@@ -325,7 +346,7 @@ Virtual domains status: 1 in NAT mode, 0 in TP mode
 Virtual domain configuration: disable
 FIPS-CC mode: disable
 Current HA mode: standalone
-Branch point: 2662
+Branch point: {build.lstrip("0") or "0"}
 Release Version Information: GA
 System time: Sun Jul 20 12:00:00 2026
 Last reboot reason: warm reboot""")
