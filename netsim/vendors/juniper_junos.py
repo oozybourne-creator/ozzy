@@ -1,0 +1,365 @@
+"""Juniper Junos personality.
+
+Implements the Junos two-stage configuration model: ``configure`` opens a
+candidate configuration, ``set`` / ``delete`` edit it, and ``commit``
+applies it to the running device state.  Exiting without commit discards
+the candidate (with the usual warning).
+"""
+
+from __future__ import annotations
+
+import ipaddress
+from typing import Dict
+
+from ..engine import Session
+from .base import Personality
+
+USER = "admin"
+
+
+class JuniperJunos(Personality):
+    name = "juniper_junos"
+    display_name = "Juniper Junos"
+    default_interfaces = ("ge-0/0/0", "ge-0/0/1", "ge-0/0/2", "lo0")
+    version = "21.4R3.15"
+    model = "vSRX"
+
+    # -- session ----------------------------------------------------------
+
+    def initial_mode(self) -> str:
+        return "op"
+
+    def prompt(self, session: Session) -> str:
+        h = self.device.hostname
+        if session.mode == "conf":
+            return f"{USER}@{h}# "
+        return f"{USER}@{h}> "
+
+    def banner(self) -> str:
+        return (f"--- JUNOS {self.version} Kernel 64-bit  JNPR-12.1-20230405\n")
+
+    # -- errors -----------------------------------------------------------
+
+    def error_invalid(self, session: Session, line: str, caret: int) -> None:
+        session.write("unknown command.")
+        session.write("")
+
+    def error_incomplete(self, session: Session, line: str) -> None:
+        session.write("syntax error, expecting <command>.")
+        session.write("")
+
+    def error_ambiguous(self, session: Session, line: str, token: str) -> None:
+        session.write(f"ambiguous command: {token}")
+        session.write("")
+
+    def render_help(self, session: Session, options: Dict[str, str],
+                    completing_word: bool) -> None:
+        session.write("Possible completions:")
+        for word in sorted(options):
+            label = f"<{word.lower()}>" if word in ("WORD", "LINE") else word
+            session.write(f"  {label:<22}{options[word]}".rstrip())
+        session.write("")
+
+    # -- candidate config helpers ----------------------------------------
+
+    def _candidate(self, session: Session) -> dict:
+        return session.ctx["candidate"]
+
+    def _snapshot(self) -> dict:
+        d = self.device
+        return {
+            "hostname": d.hostname,
+            "interfaces": {
+                name: {
+                    "address": iface.cidr,
+                    "description": iface.description,
+                    "disable": not iface.admin_up,
+                }
+                for name, iface in d.interfaces.items()
+            },
+        }
+
+    def _apply(self, session: Session) -> None:
+        cand = self._candidate(session)
+        d = self.device
+        d.hostname = cand["hostname"]
+        seen = set()
+        for name, conf in cand["interfaces"].items():
+            iface = d.get_interface(name, create=True)
+            seen.add(iface.name)
+            if conf["address"]:
+                ip, plen = conf["address"].split("/")
+                iface.set_address(ip, int(plen))
+            else:
+                iface.clear_address()
+            iface.description = conf["description"]
+            iface.admin_up = not conf["disable"]
+        for name in list(d.interfaces):
+            if name not in seen:
+                del d.interfaces[name]
+
+    def _dirty(self, session: Session) -> bool:
+        return self._candidate(session) != self._snapshot()
+
+    # -- command registration --------------------------------------------
+
+    def register_commands(self) -> None:
+        add = self.engine.add
+        op = ["op"]
+        conf = ["conf"]
+        both = ["op", "conf"]
+        add("configure", self.cmd_configure, "Manipulate software configuration information", op)
+        add("edit", self.cmd_configure, "Manipulate software configuration information", op)
+        add("exit", self.cmd_exit, "Exit the management session", both)
+        add("quit", self.cmd_exit, "Exit the management session", both)
+        add("exit configuration-mode", self.cmd_exit_conf_force, "Exit from configuration mode", conf)
+
+        add("show version", self.cmd_show_version, "Show software process versions", op)
+        add("show interfaces terse", self.cmd_show_int_terse, "Show terse interface information", op)
+        add("show interfaces <ifname>", self.cmd_show_interfaces, "Show interface information", op)
+        add("show interfaces", self.cmd_show_interfaces, "Show interface information", op)
+        add("show configuration", self.cmd_show_configuration, "Show configuration information", op)
+        add("show route", self.cmd_show_route, "Show routing table information", op)
+        add("show system uptime", self.cmd_show_uptime, "Show system uptime", op)
+        add("ping <target>", self.cmd_ping, "Ping remote target", op)
+
+        add("set system host-name <name>", self.cmd_set_hostname, "Hostname for this router", conf)
+        add("set interfaces <ifname> unit 0 family inet address <address>", self.cmd_set_address, "Interface address/destination prefix", conf)
+        add("set interfaces <ifname> description <text...>", self.cmd_set_description, "Text description of interface", conf)
+        add("set interfaces <ifname> disable", self.cmd_set_disable, "Disable this interface", conf)
+        add("delete interfaces <ifname> unit 0 family inet address <address>", self.cmd_del_address, "Delete interface address", conf)
+        add("delete interfaces <ifname> unit 0 family inet", self.cmd_del_inet, "Delete inet family", conf)
+        add("delete interfaces <ifname> description", self.cmd_del_description, "Delete description", conf)
+        add("delete interfaces <ifname> disable", self.cmd_del_disable, "Re-enable this interface", conf)
+        add("delete interfaces <ifname>", self.cmd_del_interface, "Delete interface configuration", conf)
+        add("commit", self.cmd_commit, "Commit current set of changes", conf)
+        add("commit check", self.cmd_commit_check, "Check correctness of syntax", conf)
+        add("rollback", self.cmd_rollback, "Roll back to previous committed configuration", conf)
+        add("rollback 0", self.cmd_rollback, "Roll back to previous committed configuration", conf)
+        add("show", self.cmd_show_candidate, "Show configuration", conf)
+        add("show | compare", self.cmd_show_compare, "Show configuration changes", conf)
+        add("run <command...>", self.cmd_run, "Run an operational-mode command", conf)
+
+    # -- mode handlers ----------------------------------------------------
+
+    def cmd_configure(self, session: Session, args) -> None:
+        session.ctx["candidate"] = self._snapshot()
+        session.write("Entering configuration mode")
+        session.write("")
+        session.mode = "conf"
+
+    def cmd_exit(self, session: Session, args) -> None:
+        if session.mode == "conf":
+            if self._dirty(session):
+                session.write("The configuration has been changed but not committed")
+                session.write("Discarding uncommitted changes")
+            session.write("Exiting configuration mode")
+            session.write("")
+            session.mode = "op"
+        else:
+            session.done = True
+
+    def cmd_exit_conf_force(self, session: Session, args) -> None:
+        session.write("Exiting configuration mode")
+        session.write("")
+        session.mode = "op"
+
+    def cmd_run(self, session: Session, args) -> None:
+        self.engine.execute(session, args["command"], mode_override="op")
+
+    # -- operational show -------------------------------------------------
+
+    def cmd_show_version(self, session: Session, args) -> None:
+        d = self.device
+        session.write_block(f"""\
+Hostname: {d.hostname}
+Model: {self.model}
+Junos: {self.version}
+JUNOS OS Kernel 64-bit  [20230405.1c6dcdb_builder_stable_11-204ab]
+JUNOS OS libs [20230405.1c6dcdb_builder_stable_11-204ab]
+JUNOS Routing Software Suite [{self.version}]
+""")
+
+    def cmd_show_uptime(self, session: Session, args) -> None:
+        session.write(f"System booted: {self.device.uptime_text()} ago")
+
+    def cmd_show_int_terse(self, session: Session, args) -> None:
+        session.write(f"{'Interface':<22}{'Admin':<6}{'Link':<6}{'Proto':<7}{'Local':<22}Remote")
+        for iface in self.device.sorted_interfaces():
+            admin = "up" if iface.admin_up else "down"
+            link = "up" if iface.oper_up else "down"
+            session.write(f"{iface.name:<22}{admin:<6}{link:<6}")
+            if iface.cidr:
+                session.write(f"{iface.name + '.0':<22}{admin:<6}{link:<6}{'inet':<7}{iface.cidr:<22}")
+
+    def cmd_show_interfaces(self, session: Session, args) -> None:
+        target = args.get("ifname")
+        found = False
+        for iface in self.device.sorted_interfaces():
+            if target and iface.name != target:
+                continue
+            found = True
+            admin = "Enabled" if iface.admin_up else "Administratively down"
+            link = "Up" if iface.oper_up else "Down"
+            session.write(f"Physical interface: {iface.name}, {admin}, Physical link is {link}")
+            session.write(f"  Link-level type: Ethernet, MTU: {iface.mtu}, Speed: {iface.speed_mbps}mbps")
+            session.write(f"  Current address: {iface.mac}, Hardware address: {iface.mac}")
+            if iface.description:
+                session.write(f"  Description: {iface.description}")
+            if iface.cidr:
+                session.write(f"  Logical interface {iface.name}.0")
+                session.write(f"    Protocol inet, MTU: {iface.mtu - 22}")
+                net = iface.network()
+                session.write(f"      Destination: {net}, Local: {iface.ip}")
+            session.write("")
+        if target and not found:
+            session.write(f"error: device {target} not found")
+
+    def cmd_show_route(self, session: Session, args) -> None:
+        routes = []
+        for iface in self.device.sorted_interfaces():
+            net = iface.network()
+            if net is None or not iface.oper_up:
+                continue
+            routes.append((str(net), "Direct", iface.name))
+            routes.append((f"{iface.ip}/32", "Local", iface.name))
+        for r in self.device.static_routes:
+            routes.append((r.network, "Static", r.next_hop))
+        session.write(f"inet.0: {len(routes)} destinations, {len(routes)} routes ({len(routes)} active, 0 holddown, 0 hidden)")
+        session.write("+ = Active Route, - = Last Active, * = Both")
+        session.write("")
+        for dest, proto, via in routes:
+            session.write(f"{dest:<20}*[{proto}/0] 00:01:00")
+            if proto == "Static":
+                session.write(f"                    >  to {via}")
+            else:
+                session.write(f"                    >  via {via}")
+
+    # -- configuration rendering -----------------------------------------
+
+    def _render_config(self, conf: dict, session: Session) -> None:
+        session.write("system {")
+        session.write(f"    host-name {conf['hostname']};")
+        session.write("}")
+        session.write("interfaces {")
+        for name in sorted(conf["interfaces"]):
+            ic = conf["interfaces"][name]
+            session.write(f"    {name} {{")
+            if ic["description"]:
+                session.write(f"        description \"{ic['description']}\";")
+            if ic["disable"]:
+                session.write("        disable;")
+            if ic["address"]:
+                session.write("        unit 0 {")
+                session.write("            family inet {")
+                session.write(f"                address {ic['address']};")
+                session.write("            }")
+                session.write("        }")
+            session.write("    }")
+        session.write("}")
+
+    def cmd_show_configuration(self, session: Session, args) -> None:
+        self._render_config(self._snapshot(), session)
+
+    def cmd_show_candidate(self, session: Session, args) -> None:
+        self._render_config(self._candidate(session), session)
+
+    def cmd_show_compare(self, session: Session, args) -> None:
+        cand = self._candidate(session)
+        running = self._snapshot()
+        if cand == running:
+            return
+        if cand["hostname"] != running["hostname"]:
+            session.write("[edit system]")
+            session.write(f"-  host-name {running['hostname']};")
+            session.write(f"+  host-name {cand['hostname']};")
+        for name in sorted(set(cand["interfaces"]) | set(running["interfaces"])):
+            old = running["interfaces"].get(name)
+            new = cand["interfaces"].get(name)
+            if old == new:
+                continue
+            session.write(f"[edit interfaces {name}]")
+            if old and old.get("address") and (not new or new["address"] != old["address"]):
+                session.write(f"-   unit 0 family inet address {old['address']};")
+            if new and new.get("address") and (not old or old["address"] != new["address"]):
+                session.write(f"+   unit 0 family inet address {new['address']};")
+            if new and old and new["description"] != old["description"]:
+                session.write(f"+   description \"{new['description']}\";")
+
+    # -- ping -------------------------------------------------------------
+
+    def cmd_ping(self, session: Session, args) -> None:
+        target = args["target"]
+        ok = self.ping_reachable(target)
+        session.write(f"PING {target} ({target}): 56 data bytes")
+        if ok:
+            for seq in range(5):
+                session.write(f"64 bytes from {target}: icmp_seq={seq} ttl=64 time=1.1{seq} ms")
+            session.write("")
+            session.write(f"--- {target} ping statistics ---")
+            session.write("5 packets transmitted, 5 packets received, 0% packet loss")
+            session.write("round-trip min/avg/max/stddev = 1.10/1.12/1.14/0.02 ms")
+        else:
+            session.write("")
+            session.write(f"--- {target} ping statistics ---")
+            session.write("5 packets transmitted, 0 packets received, 100% packet loss")
+
+    # -- config edit ------------------------------------------------------
+
+    def _cand_iface(self, session: Session, name: str) -> dict:
+        cand = self._candidate(session)
+        return cand["interfaces"].setdefault(
+            name, {"address": None, "description": "", "disable": False})
+
+    def cmd_set_hostname(self, session: Session, args) -> None:
+        self._candidate(session)["hostname"] = args["name"]
+
+    def cmd_set_address(self, session: Session, args) -> None:
+        addr = args["address"]
+        try:
+            ipaddress.ip_interface(addr)
+            if "/" not in addr:
+                raise ValueError
+        except ValueError:
+            session.write(f"syntax error: invalid ip address or hostname: {addr}.")
+            session.write("")
+            return
+        self._cand_iface(session, args["ifname"])["address"] = addr
+
+    def cmd_set_description(self, session: Session, args) -> None:
+        self._cand_iface(session, args["ifname"])["description"] = args["text"].strip('"')
+
+    def cmd_set_disable(self, session: Session, args) -> None:
+        self._cand_iface(session, args["ifname"])["disable"] = True
+
+    def cmd_del_address(self, session: Session, args) -> None:
+        iface = self._cand_iface(session, args["ifname"])
+        if iface["address"] == args["address"]:
+            iface["address"] = None
+
+    def cmd_del_inet(self, session: Session, args) -> None:
+        self._cand_iface(session, args["ifname"])["address"] = None
+
+    def cmd_del_description(self, session: Session, args) -> None:
+        self._cand_iface(session, args["ifname"])["description"] = ""
+
+    def cmd_del_disable(self, session: Session, args) -> None:
+        self._cand_iface(session, args["ifname"])["disable"] = False
+
+    def cmd_del_interface(self, session: Session, args) -> None:
+        self._candidate(session)["interfaces"].pop(args["ifname"], None)
+
+    def cmd_commit(self, session: Session, args) -> None:
+        self._apply(session)
+        session.ctx["candidate"] = self._snapshot()
+        session.write("commit complete")
+        session.write("")
+
+    def cmd_commit_check(self, session: Session, args) -> None:
+        session.write("configuration check succeeds")
+        session.write("")
+
+    def cmd_rollback(self, session: Session, args) -> None:
+        session.ctx["candidate"] = self._snapshot()
+        session.write("load complete")
+        session.write("")

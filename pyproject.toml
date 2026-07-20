@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "netsim"
+version = "0.1.0"
+description = "Multi-vendor network device CLI simulator (Cisco IOS, Juniper Junos, Arista EOS, Huawei VRP)"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+keywords = ["network", "simulator", "cisco", "juniper", "arista", "huawei", "cli"]
+
+[project.scripts]
+netsim = "netsim.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["netsim*"]
