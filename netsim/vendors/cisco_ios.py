@@ -29,6 +29,26 @@ def _mask_to_prefixlen(mask: str) -> int:
     return ipaddress.ip_network(f"0.0.0.0/{mask}").prefixlen
 
 
+_SHORT_NAMES = (("TenGigabitEthernet", "Te"), ("GigabitEthernet", "Gi"),
+                ("FastEthernet", "Fa"), ("Ethernet", "Eth"),
+                ("Management", "Ma"), ("Loopback", "Lo"), ("Vlan", "Vl"),
+                ("Port-channel", "Po"), ("Serial", "Se"), ("mgmt", "mgmt"))
+
+# Interface classes that can be L2 switchports on switch platforms.
+_PHYS_PREFIXES = ("GigabitEthernet", "TenGigabitEthernet", "FastEthernet",
+                  "Ethernet")
+
+VALID_LICENSE_BASE = ("network-essentials", "network-advantage")
+VALID_LICENSE_ADDON = ("dna-essentials", "dna-advantage")
+
+
+def short_ifname(name: str) -> str:
+    for long, short in _SHORT_NAMES:
+        if name.startswith(long):
+            return short + name[len(long):]
+    return name
+
+
 class CiscoIOS(Personality):
     name = "cisco_ios"
     display_name = "Cisco IOS"
@@ -43,7 +63,9 @@ class CiscoIOS(Personality):
             extra={"family": "iosxe", "sw_name": "CSR1000V",
                    "image": "X86_64_LINUX_IOSD-UNIVERSALK9-M",
                    "proc": "cisco CSR1000V (VXE) processor (revision VXE) "
-                           "with 2190795K/3075K bytes of memory."}),
+                           "with 2190795K/3075K bytes of memory.",
+                   "pid": "CSR1000V", "sn": "9SIMCSR000A",
+                   "descr": "Cisco CSR1000V Chassis"}),
         "c9200": HardwareProfile(
             key="c9200", model="C9200-24T",
             interfaces=tuple(f"GigabitEthernet1/0/{i}" for i in range(1, 25)),
@@ -52,7 +74,13 @@ class CiscoIOS(Personality):
             extra={"family": "iosxe", "sw_name": "Catalyst L3 Switch",
                    "image": "CAT9K_LITE_IOSXE",
                    "proc": "cisco C9200-24T (ARM64) processor with "
-                           "599997K/3071K bytes of memory."}),
+                           "599997K/3071K bytes of memory.",
+                   "switch": "yes", "stackable": "yes",
+                   "licensing": "dna",
+                   "default_license": "network-essentials",
+                   "default_addon": "dna-essentials",
+                   "pid": "C9200-24T", "sn": "JAE0000A0AA",
+                   "descr": "C9200-24T"}),
         "c9300": HardwareProfile(
             key="c9300", model="C9300-24T",
             interfaces=tuple(f"GigabitEthernet1/0/{i}" for i in range(1, 25)),
@@ -61,7 +89,13 @@ class CiscoIOS(Personality):
             extra={"family": "iosxe", "sw_name": "Catalyst L3 Switch",
                    "image": "CAT9K_IOSXE",
                    "proc": "cisco C9300-24T (X86) processor with "
-                           "1300000K/6147K bytes of memory."}),
+                           "1300000K/6147K bytes of memory.",
+                   "switch": "yes", "stackable": "yes",
+                   "licensing": "dna",
+                   "default_license": "network-advantage",
+                   "default_addon": "dna-advantage",
+                   "pid": "C9300-24T", "sn": "FCW0000A0AA",
+                   "descr": "c93xx Stack"}),
         "c8300": HardwareProfile(
             key="c8300", model="C8300-1N1S-6T",
             interfaces=tuple(f"GigabitEthernet0/0/{i}" for i in range(6))
@@ -71,7 +105,12 @@ class CiscoIOS(Personality):
             extra={"family": "iosxe", "sw_name": "c8000be",
                    "image": "X86_64_LINUX_IOSD-UNIVERSALK9-M",
                    "proc": "cisco C8300-1N1S-6T (1RU) processor with "
-                           "3763002K/6147K bytes of memory."}),
+                           "3763002K/6147K bytes of memory.",
+                   "licensing": "dna",
+                   "default_license": "network-advantage",
+                   "default_addon": "",
+                   "pid": "C8300-1N1S-6T", "sn": "FDO0000A0AA",
+                   "descr": "Cisco C8300-1N1S-6T Chassis"}),
         "iosv": HardwareProfile(
             key="iosv", model="IOSv",
             interfaces=("GigabitEthernet0/0", "GigabitEthernet0/1",
@@ -84,6 +123,16 @@ class CiscoIOS(Personality):
                            "460017K/65536K bytes of memory."}),
     }
     default_profile = "csr1000v"
+
+    def __init__(self, device, model=None, os_version=None):
+        # (base level, dna addon or None); pending takes effect on reload
+        self.license_current = None
+        self.license_pending = None
+        super().__init__(device, model=model, os_version=os_version)
+        ext = self.profile.extra
+        if ext.get("licensing") == "dna":
+            self.license_current = (ext["default_license"],
+                                    ext.get("default_addon") or None)
 
     # -- session ----------------------------------------------------------
 
@@ -173,6 +222,26 @@ class CiscoIOS(Personality):
         add("no description", self.cmd_no_description, "Remove description", ["config-if"])
         # vlan config
         add("name <vlanname>", self.cmd_vlan_name, "Ascii name of the VLAN", ["config-vlan"])
+        # platform-dependent commands
+        add("show inventory", self.cmd_show_inventory, "Show the physical inventory", show_modes)
+        add("reload", self.cmd_reload, "Halt and perform a cold restart", ["priv"])
+        ext = self.profile.extra
+        if ext.get("switch"):
+            add("switchport", self.cmd_switchport_on, "Set switching mode characteristics", ["config-if"])
+            add("no switchport", self.cmd_switchport_off, "Make interface a routed port", ["config-if"])
+            add("switchport mode <mode>", self.cmd_switchport_mode, "Set trunking mode of the interface", ["config-if"])
+            add("switchport access vlan <vlanid>", self.cmd_switchport_access_vlan, "Set VLAN when interface is in access mode", ["config-if"])
+            add("switchport trunk allowed vlan <vlans>", self.cmd_switchport_trunk_allowed, "Set allowed VLANs when interface is in trunking mode", ["config-if"])
+            add("show interfaces status", self.cmd_show_int_status, "Show interface line status", show_modes)
+            add("show interfaces trunk", self.cmd_show_int_trunk, "Show interface trunk information", show_modes)
+        if ext.get("stackable"):
+            add("show switch", self.cmd_show_switch, "Show information of switch stack", show_modes)
+        if ext.get("licensing") == "dna":
+            add("show license summary", self.cmd_show_license_summary, "Show license summary information", show_modes)
+            add("show license status", self.cmd_show_license_status, "Show license status information", show_modes)
+            add("show license usage", self.cmd_show_license_usage, "Show license usage information", show_modes)
+            add("license boot level <base>", self.cmd_license_boot, "Boot level license", ["config"])
+            add("license boot level <base> addon <addon>", self.cmd_license_boot, "Boot level license with addon", ["config"])
 
     # -- mode handlers ----------------------------------------------------
 
@@ -210,6 +279,204 @@ class CiscoIOS(Personality):
         session.write("Building configuration...")
         session.write("[OK]")
 
+    def cmd_reload(self, session: Session, args) -> None:
+        session.write("Proceed with reload? [confirm]")
+
+        def confirm(line: str) -> None:
+            if line.strip().lower() in ("n", "no"):
+                return
+            self._do_reload(session)
+        session.pending_confirm = confirm
+
+    def _do_reload(self, session: Session) -> None:
+        import time as _time
+        if self.license_pending is not None:
+            self.license_current = self.license_pending
+            self.license_pending = None
+        self.device.boot_time = _time.time()
+        session.write("")
+        session.write("Reload requested by console.")
+        session.write("%SYS-5-RELOAD: Reload requested by console. "
+                      "Reload Reason: Reload Command.")
+        session.done = True
+
+    # -- L2/L3 switchport model -------------------------------------------
+
+    def _is_switchport(self, iface) -> bool:
+        """True when *iface* currently operates as an L2 switchport."""
+        if not self.profile.extra.get("switch"):
+            return False
+        if not iface.name.startswith(_PHYS_PREFIXES):
+            return False
+        return iface.switchport is not False   # platform default is L2
+
+    def _l2_error(self, session: Session) -> None:
+        session.write("% IP addresses may not be configured on L2 links.")
+
+    def cmd_switchport_on(self, session: Session, args) -> None:
+        iface = self.device.get_interface(session.ctx["ifname"])
+        if not iface.name.startswith(_PHYS_PREFIXES):
+            self.error_invalid(session, "switchport", 0)
+            return
+        iface.switchport = True
+        iface.clear_address()   # returning to L2 wipes the IP config
+
+    def cmd_switchport_off(self, session: Session, args) -> None:
+        iface = self.device.get_interface(session.ctx["ifname"])
+        if not iface.name.startswith(_PHYS_PREFIXES):
+            self.error_invalid(session, "switchport", 0)
+            return
+        iface.switchport = False
+
+    def cmd_switchport_mode(self, session: Session, args) -> None:
+        mode = args["mode"].lower()
+        matches = [m for m in ("access", "trunk") if m.startswith(mode)]
+        if len(matches) != 1:
+            self.error_invalid(session, args["mode"], 0)
+            return
+        self.device.get_interface(session.ctx["ifname"]).mode = matches[0]
+
+    def cmd_switchport_access_vlan(self, session: Session, args) -> None:
+        try:
+            vid = int(args["vlanid"])
+        except ValueError:
+            self.error_invalid(session, args["vlanid"], 0)
+            return
+        if not 1 <= vid <= 4094:
+            session.write("% Bad VLAN list")
+            return
+        if vid not in self.device.vlans:
+            session.write(f"% Access VLAN does not exist. Creating vlan {vid}")
+            self.device.vlans[vid] = f"VLAN{vid:04d}"
+        self.device.get_interface(session.ctx["ifname"]).access_vlan = vid
+
+    def cmd_switchport_trunk_allowed(self, session: Session, args) -> None:
+        self.device.get_interface(session.ctx["ifname"]).trunk_allowed = args["vlans"]
+
+    def cmd_show_int_status(self, session: Session, args) -> None:
+        session.write(f"{'Port':<10}{'Name':<19}{'Status':<13}{'Vlan':<11}"
+                      f"{'Duplex':<8}{'Speed':<7}Type")
+        for iface in self.device.sorted_interfaces():
+            if not iface.name.startswith(_PHYS_PREFIXES):
+                continue
+            if not iface.admin_up:
+                status = "disabled"
+            else:
+                status = "connected" if iface.oper_up else "notconnect"
+            if not self._is_switchport(iface):
+                vlan = "routed"
+            elif iface.mode == "trunk":
+                vlan = "trunk"
+            else:
+                vlan = str(iface.access_vlan)
+            session.write(f"{short_ifname(iface.name):<10}"
+                          f"{iface.description[:18]:<19}{status:<13}"
+                          f"{vlan:<11}{'a-full':<8}{'a-1000':<7}"
+                          "10/100/1000BaseTX")
+
+    def cmd_show_int_trunk(self, session: Session, args) -> None:
+        trunks = [i for i in self.device.sorted_interfaces()
+                  if self._is_switchport(i) and i.mode == "trunk"
+                  and i.admin_up]
+        if not trunks:
+            return
+        session.write(f"{'Port':<12}{'Mode':<17}{'Encapsulation':<15}"
+                      f"{'Status':<14}Native vlan")
+        for iface in trunks:
+            session.write(f"{short_ifname(iface.name):<12}{'on':<17}"
+                          f"{'802.1q':<15}{'trunking':<14}1")
+        session.write("")
+        session.write(f"{'Port':<12}Vlans allowed on trunk")
+        for iface in trunks:
+            session.write(f"{short_ifname(iface.name):<12}{iface.trunk_allowed}")
+
+    # -- stack / inventory ------------------------------------------------
+
+    def cmd_show_switch(self, session: Session, args) -> None:
+        session.write("Switch/Stack Mac Address : 001c.7300.0001 - Local Mac Address")
+        session.write("Mac persistency wait time: Indefinite")
+        session.write("                                             H/W   Current")
+        session.write("Switch#   Role    Mac Address     Priority Version  State")
+        session.write("-------------------------------------------------------------------")
+        session.write("*1       Active   001c.7300.0001     1      V01     Ready")
+
+    def cmd_show_inventory(self, session: Session, args) -> None:
+        ext = self.profile.extra
+        descr = ext.get("descr", self.model)
+        pid = ext.get("pid", self.model)
+        sn = ext.get("sn", "SIM00000000")
+        session.write(f'NAME: "{descr}", DESCR: "{descr}"')
+        session.write(f"PID: {pid:<18}, VID: V03  , SN: {sn}")
+        session.write("")
+
+    # -- licensing --------------------------------------------------------
+
+    def _license_tag(self, lic: str) -> str:
+        return f"({self.profile.extra['pid']} {lic.title().replace('-', ' ')})"
+
+    def cmd_show_license_summary(self, session: Session, args) -> None:
+        session.write("License Usage:")
+        session.write(f"  {'License':<24}{'Entitlement Tag':<34}{'Count':<6}Status")
+        session.write("  " + "-" * 72)
+        base, addon = self.license_current
+        session.write(f"  {base:<24}{self._license_tag(base):<34}{'1':<6}IN USE")
+        if addon:
+            session.write(f"  {addon:<24}{self._license_tag(addon):<34}{'1':<6}IN USE")
+
+    def cmd_show_license_status(self, session: Session, args) -> None:
+        session.write_block("""\
+Utility:
+  Status: DISABLED
+
+Smart Licensing Using Policy:
+  Status: ENABLED
+
+Data Privacy:
+  Sending Hostname: yes
+  Callhome hostname privacy: DISABLED
+  Smart Licensing hostname privacy: DISABLED
+  Version privacy: DISABLED
+
+Transport:
+  Type: Smart
+  URL: https://smartreceiver.cisco.com/licservice/license
+  Proxy:
+    Not Configured
+
+Policy:
+  Policy in use: Merged from multiple sources.
+  Reporting ACK required: yes (CISCO default)
+
+Miscellaneous:
+  Custom Id: <empty>""")
+
+    def cmd_show_license_usage(self, session: Session, args) -> None:
+        session.write("License Authorization:")
+        session.write("  Status: Not Applicable")
+        session.write("")
+        base, addon = self.license_current
+        for lic in filter(None, (base, addon)):
+            session.write(f"{lic} {self._license_tag(lic)}:")
+            session.write(f"  Description: {lic}")
+            session.write("  Count: 1")
+            session.write("  Version: 1.0")
+            session.write("  Status: IN USE")
+            session.write("  Export status: NOT RESTRICTED")
+            session.write("")
+
+    def cmd_license_boot(self, session: Session, args) -> None:
+        base = args["base"].lower()
+        addon = args.get("addon", "").lower() or None
+        if base not in VALID_LICENSE_BASE:
+            self.error_invalid(session, base, 0)
+            return
+        if addon is not None and addon not in VALID_LICENSE_ADDON:
+            self.error_invalid(session, addon, 0)
+            return
+        self.license_pending = (base, addon)
+        session.write("% use 'write' command to make license boot config "
+                      "take effect on next boot")
+
     # -- show handlers ----------------------------------------------------
 
     def cmd_show_version(self, session: Session, args) -> None:
@@ -239,6 +506,21 @@ System image file is "flash:packages.conf"
 
 Configuration register is 0x102
 """)
+            if extra.get("licensing") == "dna":
+                base, addon = self.license_current
+                nbase, naddon = self.license_pending or (base, addon)
+                session.write("Technology Package License Information:")
+                session.write("")
+                session.write("-" * 78)
+                session.write(f"{'Technology-package':<31}{'':<28}Technology-package")
+                session.write(f"{'Current':<31}{'Type':<28}Next reboot")
+                session.write("-" * 78)
+                session.write(f"{base:<31}{'Smart License':<28}{nbase}")
+                if addon or naddon:
+                    session.write(f"{addon or 'None':<31}"
+                                  f"{'Subscription Smart License':<28}"
+                                  f"{naddon or 'None'}")
+                session.write("")
         else:
             session.write_block(f"""\
 Cisco IOS Software, {extra['sw_name']} Software ({extra['image']}), Version {self.version}, RELEASE SOFTWARE (fc2)
@@ -330,12 +612,31 @@ Configuration register is 0x0
             session.write(f"interface {iface.name}")
             if iface.description:
                 session.write(f" description {iface.description}")
-            if iface.ip:
-                session.write(f" ip address {iface.ip} {iface.netmask}")
+            if self._is_switchport(iface):
+                if iface.mode == "trunk":
+                    if iface.trunk_allowed != "1-4094":
+                        session.write(f" switchport trunk allowed vlan {iface.trunk_allowed}")
+                    session.write(" switchport mode trunk")
+                elif iface.access_vlan != 1:
+                    session.write(f" switchport access vlan {iface.access_vlan}")
+                    session.write(" switchport mode access")
             else:
-                session.write(" no ip address")
+                if (self.profile.extra.get("switch")
+                        and iface.name.startswith(_PHYS_PREFIXES)):
+                    session.write(" no switchport")
+                if iface.ip:
+                    session.write(f" ip address {iface.ip} {iface.netmask}")
+                else:
+                    session.write(" no ip address")
             if not iface.admin_up:
                 session.write(" shutdown")
+            session.write("!")
+        if self.profile.extra.get("licensing") == "dna" and self.license_pending:
+            base, addon = self.license_pending
+            line = f"license boot level {base}"
+            if addon:
+                line += f" addon {addon}"
+            session.write(line)
             session.write("!")
         for route in d.static_routes:
             net = ipaddress.ip_network(route.network)
@@ -394,6 +695,9 @@ Configuration register is 0x0
 
     def cmd_ip_address(self, session: Session, args) -> None:
         iface = self.device.get_interface(session.ctx["ifname"])
+        if self._is_switchport(iface):
+            self._l2_error(session)
+            return
         try:
             prefixlen = _mask_to_prefixlen(args["mask"])
             iface.set_address(args["ip"], prefixlen)

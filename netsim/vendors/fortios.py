@@ -49,6 +49,10 @@ class FortiOS(Personality):
     def __init__(self, device, model=None, os_version=None):
         # seq -> StaticRoute, mirrors device.static_routes for edit/delete
         self._route_seqs: Dict[int, StaticRoute] = {}
+        # firewall objects: name -> {"subnet": "a.b.c.d mask"}
+        self.addresses: Dict[str, dict] = {"all": {"subnet": "0.0.0.0 0.0.0.0"}}
+        # policy id -> attribute dict
+        self.policies: Dict[int, dict] = {}
         super().__init__(device, model=model, os_version=os_version)
 
     # -- session ----------------------------------------------------------
@@ -69,7 +73,15 @@ class FortiOS(Personality):
             return f"{h} (global) # "
         if mode == "static_config":
             return f"{h} (static) # "
-        return f"{h} ({session.ctx['edit_seq']}) # "
+        if mode == "static_edit":
+            return f"{h} ({session.ctx['edit_seq']}) # "
+        if mode == "fwaddr_config":
+            return f"{h} (address) # "
+        if mode == "fwaddr_edit":
+            return f"{h} ({session.ctx['addr_name']}) # "
+        if mode == "fwpol_config":
+            return f"{h} (policy) # "
+        return f"{h} ({session.ctx['pol_id']}) # "
 
     def banner(self) -> str:
         return ""
@@ -112,7 +124,42 @@ class FortiOS(Personality):
         add("get router info routing-table all", self.cmd_get_routing_table, "All entries in the routing table.", top)
         add("execute ping <target>", self.cmd_ping, "Ping host.", top)
         add("execute traceroute <target>", self.cmd_traceroute, "Trace route to host.", top)
+        add("execute reboot", self.cmd_reboot, "Reboot the system.", top)
+        add("get system performance status", self.cmd_perf_status, "Performance status.", top)
+        add("config firewall address", self.cmd_config_fwaddr, "Configure IPv4 addresses.", top)
+        add("config firewall policy", self.cmd_config_fwpol, "Configure IPv4 policies.", top)
+        add("show firewall address", self.cmd_show_fwaddr, "Address configuration.", top)
+        add("show firewall policy", self.cmd_show_fwpol, "Policy configuration.", top)
         add("exit", self.cmd_exit_top, "Exit the CLI.", top)
+
+        add("edit <name>", self.cmd_fwaddr_edit, "Edit address object.", ["fwaddr_config"])
+        add("delete <name>", self.cmd_fwaddr_delete, "Delete address object.", ["fwaddr_config"])
+        add("end", self.cmd_section_end, "End and save last config.", ["fwaddr_config", "fwpol_config"])
+        add("abort", self.cmd_section_end, "End and discard last config.", ["fwaddr_config", "fwpol_config"])
+        add("show", self.cmd_show_fwaddr, "Show configuration.", ["fwaddr_config"])
+
+        add("set subnet <ip> <mask>", self.cmd_addr_set_subnet, "IP address and subnet mask.", ["fwaddr_edit"])
+        add("next", self.cmd_fwaddr_next, "Save and edit next entry.", ["fwaddr_edit"])
+        add("end", self.cmd_fwaddr_end, "Save and end editing.", ["fwaddr_edit"])
+        add("abort", self.cmd_if_abort, "Discard and end editing.", ["fwaddr_edit"])
+
+        add("edit <seq>", self.cmd_fwpol_edit, "Edit policy.", ["fwpol_config"])
+        add("delete <seq>", self.cmd_fwpol_delete, "Delete policy.", ["fwpol_config"])
+        add("show", self.cmd_show_fwpol, "Show configuration.", ["fwpol_config"])
+
+        pol_edit = ["fwpol_edit"]
+        add("set name <text...>", self.cmd_pol_set_name, "Policy name.", pol_edit)
+        add("set srcintf <name...>", self.cmd_pol_set_srcintf, "Incoming interface.", pol_edit)
+        add("set dstintf <name...>", self.cmd_pol_set_dstintf, "Outgoing interface.", pol_edit)
+        add("set srcaddr <name...>", self.cmd_pol_set_srcaddr, "Source address objects.", pol_edit)
+        add("set dstaddr <name...>", self.cmd_pol_set_dstaddr, "Destination address objects.", pol_edit)
+        add("set action <action>", self.cmd_pol_set_action, "Policy action.", pol_edit)
+        add("set schedule <name>", self.cmd_pol_set_schedule, "Schedule name.", pol_edit)
+        add("set service <name...>", self.cmd_pol_set_service, "Service objects.", pol_edit)
+        add("set nat <onoff>", self.cmd_pol_set_nat, "Enable/disable source NAT.", pol_edit)
+        add("next", self.cmd_fwpol_next, "Save and edit next entry.", pol_edit)
+        add("end", self.cmd_fwpol_end, "Save and end editing.", pol_edit)
+        add("abort", self.cmd_if_abort, "Discard and end editing.", pol_edit)
 
         add("edit <name>", self.cmd_if_edit, "Edit interface.", ["if_config"])
         add("delete <name>", self.cmd_if_delete, "Delete interface.", ["if_config"])
@@ -318,6 +365,223 @@ class FortiOS(Personality):
     def cmd_static_abort(self, session: Session, args) -> None:
         session.mode = "top"
 
+    # -- firewall address objects ----------------------------------------
+
+    def cmd_config_fwaddr(self, session: Session, args) -> None:
+        session.mode = "fwaddr_config"
+
+    def cmd_fwaddr_edit(self, session: Session, args) -> None:
+        name = args["name"].strip('"')
+        if name not in self.addresses:
+            session.write(f"new entry '{name}' added")
+        session.ctx["addr_name"] = name
+        session.ctx["pending_addr"] = dict(
+            self.addresses.get(name, {"subnet": "0.0.0.0 0.0.0.0"}))
+        session.mode = "fwaddr_edit"
+
+    def cmd_fwaddr_delete(self, session: Session, args) -> None:
+        name = args["name"].strip('"')
+        if name == "all":
+            session.write("Cannot delete default entry 'all'.")
+            session.write("Command fail. Return code -23")
+            return
+        used = [pid for pid, pol in self.policies.items()
+                if name in pol["srcaddr"] + pol["dstaddr"]]
+        if used:
+            session.write(f"This object is currently in use by policy {used[0]}.")
+            session.write("Command fail. Return code -23")
+            return
+        self.addresses.pop(name, None)
+
+    def cmd_addr_set_subnet(self, session: Session, args) -> None:
+        try:
+            ipaddress.ip_network(f"{args['ip']}/{args['mask']}", strict=False)
+        except ValueError:
+            session.write(f"value parse error before '{args['ip']}'")
+            session.write("Command fail. Return code -8")
+            return
+        session.ctx["pending_addr"]["subnet"] = f"{args['ip']} {args['mask']}"
+
+    def _commit_addr(self, session: Session) -> None:
+        self.addresses[session.ctx["addr_name"]] = session.ctx["pending_addr"]
+
+    def cmd_fwaddr_next(self, session: Session, args) -> None:
+        self._commit_addr(session)
+        session.mode = "fwaddr_config"
+
+    def cmd_fwaddr_end(self, session: Session, args) -> None:
+        self._commit_addr(session)
+        session.mode = "top"
+
+    def cmd_show_fwaddr(self, session: Session, args) -> None:
+        session.write("config firewall address")
+        for name in sorted(self.addresses):
+            session.write(f"    edit \"{name}\"")
+            session.write(f"        set subnet {self.addresses[name]['subnet']}")
+            session.write("    next")
+        session.write("end")
+
+    # -- firewall policies -------------------------------------------------
+
+    _POLICY_REQUIRED = ("srcintf", "dstintf", "srcaddr", "dstaddr",
+                        "schedule", "service")
+
+    def cmd_config_fwpol(self, session: Session, args) -> None:
+        session.mode = "fwpol_config"
+
+    def cmd_fwpol_edit(self, session: Session, args) -> None:
+        try:
+            pid = int(args["seq"])
+        except ValueError:
+            session.write(f"value parse error before '{args['seq']}'")
+            session.write("Command fail. Return code -8")
+            return
+        if pid not in self.policies:
+            session.write(f"new entry '{pid}' added")
+            pending = {"name": "", "srcintf": [], "dstintf": [],
+                       "srcaddr": [], "dstaddr": [], "action": "deny",
+                       "schedule": "", "service": [], "nat": False}
+        else:
+            pending = {k: (list(v) if isinstance(v, list) else v)
+                       for k, v in self.policies[pid].items()}
+        session.ctx["pol_id"] = pid
+        session.ctx["pending_pol"] = pending
+        session.mode = "fwpol_edit"
+
+    def cmd_fwpol_delete(self, session: Session, args) -> None:
+        try:
+            self.policies.pop(int(args["seq"]), None)
+        except ValueError:
+            pass
+
+    def _datasource_error(self, session: Session, value: str) -> None:
+        session.write("entry not found in datasource")
+        session.write(f"value parse error before '{value}'")
+        session.write("Command fail. Return code -3")
+
+    def _set_pol_intf(self, session: Session, field: str, raw: str) -> None:
+        names = [n.strip('"') for n in raw.split()]
+        for n in names:
+            if n != "any" and self.device.get_interface(n) is None:
+                self._datasource_error(session, n)
+                return
+        session.ctx["pending_pol"][field] = names
+
+    def _set_pol_addr(self, session: Session, field: str, raw: str) -> None:
+        names = [n.strip('"') for n in raw.split()]
+        for n in names:
+            if n not in self.addresses:
+                self._datasource_error(session, n)
+                return
+        session.ctx["pending_pol"][field] = names
+
+    def cmd_pol_set_name(self, session: Session, args) -> None:
+        session.ctx["pending_pol"]["name"] = args["text"].strip('"')
+
+    def cmd_pol_set_srcintf(self, session: Session, args) -> None:
+        self._set_pol_intf(session, "srcintf", args["name"])
+
+    def cmd_pol_set_dstintf(self, session: Session, args) -> None:
+        self._set_pol_intf(session, "dstintf", args["name"])
+
+    def cmd_pol_set_srcaddr(self, session: Session, args) -> None:
+        self._set_pol_addr(session, "srcaddr", args["name"])
+
+    def cmd_pol_set_dstaddr(self, session: Session, args) -> None:
+        self._set_pol_addr(session, "dstaddr", args["name"])
+
+    def cmd_pol_set_action(self, session: Session, args) -> None:
+        action = args["action"].lower()
+        if action not in ("accept", "deny", "ipsec"):
+            session.write(f"value parse error before '{args['action']}'")
+            session.write("Command fail. Return code -8")
+            return
+        session.ctx["pending_pol"]["action"] = action
+
+    def cmd_pol_set_schedule(self, session: Session, args) -> None:
+        session.ctx["pending_pol"]["schedule"] = args["name"].strip('"')
+
+    def cmd_pol_set_service(self, session: Session, args) -> None:
+        session.ctx["pending_pol"]["service"] = \
+            [n.strip('"') for n in args["name"].split()]
+
+    def cmd_pol_set_nat(self, session: Session, args) -> None:
+        onoff = args["onoff"].lower()
+        if onoff not in ("enable", "disable"):
+            session.write(f"value parse error before '{args['onoff']}'")
+            session.write("Command fail. Return code -8")
+            return
+        session.ctx["pending_pol"]["nat"] = onoff == "enable"
+
+    def _commit_policy(self, session: Session) -> bool:
+        pending = session.ctx["pending_pol"]
+        for attr in self._POLICY_REQUIRED:
+            if not pending[attr]:
+                session.write(f"Attribute '{attr}' MUST be set.")
+                session.write("Command fail. Return code -56")
+                return False
+        self.policies[session.ctx["pol_id"]] = pending
+        return True
+
+    def cmd_fwpol_next(self, session: Session, args) -> None:
+        if self._commit_policy(session):
+            session.mode = "fwpol_config"
+
+    def cmd_fwpol_end(self, session: Session, args) -> None:
+        if self._commit_policy(session):
+            session.mode = "top"
+
+    def cmd_show_fwpol(self, session: Session, args) -> None:
+        session.write("config firewall policy")
+        for pid in sorted(self.policies):
+            pol = self.policies[pid]
+            session.write(f"    edit {pid}")
+            if pol["name"]:
+                session.write(f"        set name \"{pol['name']}\"")
+            for attr in ("srcintf", "dstintf", "srcaddr", "dstaddr"):
+                quoted = " ".join(f'"{n}"' for n in pol[attr])
+                session.write(f"        set {attr} {quoted}")
+            session.write(f"        set action {pol['action']}")
+            session.write(f"        set schedule \"{pol['schedule']}\"")
+            services = " ".join(f'"{n}"' for n in pol["service"])
+            session.write(f"        set service {services}")
+            if pol["nat"]:
+                session.write("        set nat enable")
+            session.write("    next")
+        session.write("end")
+
+    # -- execute / performance -------------------------------------------
+
+    def cmd_reboot(self, session: Session, args) -> None:
+        session.write("This operation will reboot the system !")
+        session.write("Do you want to continue? (y/n)")
+
+        def confirm(line: str) -> None:
+            if line.strip().lower() not in ("y", "yes"):
+                return
+            import time as _time
+            self.device.boot_time = _time.time()
+            session.write("")
+            session.write("System is rebooting...")
+            session.done = True
+        session.pending_confirm = confirm
+
+    def cmd_perf_status(self, session: Session, args) -> None:
+        d = self.device
+        mins = d.uptime_seconds() // 60
+        session.write("CPU states: 0% user 0% system 0% nice 100% idle "
+                      "0% iowait 0% irq 0% softirq")
+        session.write("CPU0 states: 0% user 0% system 0% nice 100% idle "
+                      "0% iowait 0% irq 0% softirq")
+        session.write("Memory: 2061108k total, 1023784k used (49.7%), "
+                      "1037324k free (50.3%)")
+        session.write("Average network usage: 0 / 0 kbps in 1 minute, "
+                      "0 / 0 kbps in 10 minutes, 0 / 0 kbps in 30 minutes")
+        session.write("Average sessions: 1 sessions in 1 minute, "
+                      "1 sessions in 10 minutes, 1 sessions in 30 minutes")
+        session.write(f"Uptime: {mins // 1440} days,  "
+                      f"{(mins % 1440) // 60} hours,  {mins % 60} minutes")
+
     # -- get/show ----------------------------------------------------------
 
     def cmd_get_status(self, session: Session, args) -> None:
@@ -380,6 +644,9 @@ Last reboot reason: warm reboot""")
         session.write(f"    set hostname \"{self.device.hostname}\"")
         session.write("end")
         self.cmd_show_interface_section(session, args)
+        self.cmd_show_fwaddr(session, args)
+        if self.policies:
+            self.cmd_show_fwpol(session, args)
         if self._route_seqs:
             session.write("config router static")
             for seq in sorted(self._route_seqs):

@@ -28,6 +28,7 @@ class CommandSpec:
         self.handler = handler
         self.help_text = help_text
         self.modes = set(modes) if modes else None
+        self.placeholders = sum(1 for t in self.tokens if t.startswith("<"))
 
     def allowed_in(self, mode: str) -> bool:
         return self.modes is None or mode in self.modes
@@ -94,6 +95,10 @@ class Session:
         self.mode = personality.initial_mode()
         self.ctx: Dict[str, object] = {}
         self.done = False
+        # When set, the next input line answers an interactive prompt
+        # (e.g. "Proceed with reload? [confirm]") instead of being parsed
+        # as a command.  The callable receives the raw line.
+        self.pending_confirm: Optional[Callable[[str], None]] = None
         personality.on_session_start(self)
 
     def write(self, text: str = "") -> None:
@@ -104,9 +109,16 @@ class Session:
             self.write(line)
 
     def prompt(self) -> str:
+        if self.pending_confirm is not None:
+            return ""
         return self.personality.prompt(self)
 
     def handle_line(self, line: str) -> None:
+        if self.pending_confirm is not None:
+            callback = self.pending_confirm
+            self.pending_confirm = None
+            callback(line)
+            return
         self.personality.engine.execute(self, line)
 
 
@@ -149,6 +161,12 @@ class Engine:
         if fulls:
             max_exact = max(m.exact for _, m in fulls)
             winners = [(s, m) for s, m in fulls if m.exact == max_exact]
+            if len(winners) > 1:
+                # Keyword matches beat placeholder captures (real CLIs
+                # resolve "show int status" to the keyword form, not WORD).
+                min_ph = min(s.placeholders for s, _ in winners)
+                winners = [(s, m) for s, m in winners
+                           if s.placeholders == min_ph]
             if len(winners) > 1:
                 self.personality.error_ambiguous(session, line, tokens[0])
                 return

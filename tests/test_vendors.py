@@ -163,9 +163,14 @@ class AristaEOSTest(unittest.TestCase):
 
     def test_linux_style_ping(self):
         run(self.s, self.term, "enable", "conf t", "int et1",
-            "ip address 10.1.1.1 255.255.255.0", "end")
+            "no switchport", "ip address 10.1.1.1 255.255.255.0", "end")
         out = run(self.s, self.term, "ping 10.1.1.1")
-        self.assertIn("packets transmitted", out)
+        self.assertIn("5 packets transmitted, 5 received", out)
+
+    def test_switched_interface_rejects_ip(self):
+        run(self.s, self.term, "enable", "conf t", "int et2")
+        out = run(self.s, self.term, "ip address 10.1.1.2 255.255.255.0")
+        self.assertIn("% IP address cannot be assigned to a switched interface", out)
 
     def test_show_hostname(self):
         out = run(self.s, self.term, "show hostname")
@@ -307,16 +312,22 @@ class CiscoNXOSTest(unittest.TestCase):
         self.assertIn("Cisco Nexus Operating System (NX-OS) Software", out)
         self.assertIn("Nexus9000", out)
 
+    def test_ports_default_to_l2(self):
+        out = run(self.s, self.term, "conf t", "interface Ethernet1/1",
+                  "ip address 10.0.16.6/24")
+        self.assertIn("ERROR: IP addresses may not be configured on L2 links", out)
+        self.assertIsNone(self.dev.state.get_interface("Ethernet1/1").ip)
+
     def test_cidr_ip_address(self):
         run(self.s, self.term, "conf t", "interface Ethernet1/1",
-            "ip address 10.0.16.6/24", "end")
+            "no switchport", "ip address 10.0.16.6/24", "end")
         iface = self.dev.state.get_interface("Ethernet1/1")
         self.assertEqual(iface.ip, "10.0.16.6")
         self.assertEqual(iface.prefixlen, 24)
 
     def test_legacy_mask_ip_address_still_works(self):
         run(self.s, self.term, "conf t", "interface Ethernet1/2",
-            "ip address 10.0.17.6 255.255.255.0", "end")
+            "no switchport", "ip address 10.0.17.6 255.255.255.0", "end")
         self.assertEqual(self.dev.state.get_interface("Ethernet1/2").ip, "10.0.17.6")
 
     def test_feature_model(self):
@@ -460,6 +471,318 @@ class HardwareProfileTest(unittest.TestCase):
         names = [i.name for i in dev.state.sorted_interfaces()]
         self.assertLess(names.index("GigabitEthernet1/0/2"),
                         names.index("GigabitEthernet1/0/10"))
+
+
+class SwitchportModelTest(unittest.TestCase):
+    """L2/L3 switchport behaviour on Catalyst 9K profiles."""
+
+    def setUp(self):
+        self.dev, self.s, self.term = make_device("cisco_ios", "SW1", model="c9300")
+        run(self.s, self.term, "enable")
+
+    def test_l2_port_rejects_ip(self):
+        run(self.s, self.term, "conf t", "interface gi1/0/1")
+        out = run(self.s, self.term, "ip address 10.0.0.1 255.255.255.0")
+        self.assertIn("% IP addresses may not be configured on L2 links.", out)
+        self.assertIsNone(self.dev.state.get_interface("GigabitEthernet1/0/1").ip)
+
+    def test_no_switchport_enables_ip(self):
+        run(self.s, self.term, "conf t", "interface gi1/0/1",
+            "no switchport", "ip address 10.0.0.1 255.255.255.0", "end")
+        self.assertEqual(self.dev.state.get_interface("GigabitEthernet1/0/1").ip,
+                         "10.0.0.1")
+
+    def test_switchport_wipes_ip(self):
+        run(self.s, self.term, "conf t", "interface gi1/0/1",
+            "no switchport", "ip address 10.0.0.1 255.255.255.0",
+            "switchport", "end")
+        self.assertIsNone(self.dev.state.get_interface("GigabitEthernet1/0/1").ip)
+
+    def test_access_vlan_autocreates(self):
+        out = run(self.s, self.term, "conf t", "interface gi1/0/2",
+                  "switchport mode access", "switchport access vlan 10")
+        self.assertIn("% Access VLAN does not exist. Creating vlan 10", out)
+        self.assertIn(10, self.dev.state.vlans)
+
+    def test_show_interfaces_status(self):
+        run(self.s, self.term, "conf t", "interface gi1/0/1", "no switchport",
+            "exit", "interface gi1/0/2", "switchport mode trunk",
+            "exit", "interface gi1/0/3", "switchport access vlan 20", "end")
+        out = run(self.s, self.term, "show interfaces status")
+        lines = {l.split()[0]: l for l in out.splitlines() if l.startswith("Gi")}
+        self.assertIn("routed", lines["Gi1/0/1"])
+        self.assertIn("trunk", lines["Gi1/0/2"])
+        self.assertIn("20", lines["Gi1/0/3"])
+
+    def test_show_interfaces_trunk(self):
+        run(self.s, self.term, "conf t", "interface gi1/0/2",
+            "switchport mode trunk",
+            "switchport trunk allowed vlan 10,20", "end")
+        out = run(self.s, self.term, "show interfaces trunk")
+        self.assertIn("Gi1/0/2", out)
+        self.assertIn("802.1q", out)
+        self.assertIn("10,20", out)
+
+    def test_running_config_switchport_lines(self):
+        run(self.s, self.term, "conf t", "interface gi1/0/1", "no switchport",
+            "ip address 10.0.0.1 255.255.255.0", "exit",
+            "interface gi1/0/2", "switchport mode trunk", "end")
+        out = run(self.s, self.term, "show running-config")
+        self.assertIn(" no switchport", out)
+        self.assertIn(" switchport mode trunk", out)
+
+    def test_show_switch_stack(self):
+        out = run(self.s, self.term, "show switch")
+        self.assertIn("*1       Active", out)
+
+    def test_show_inventory(self):
+        out = run(self.s, self.term, "show inventory")
+        self.assertIn("PID: C9300-24T", out)
+
+    def test_router_profile_has_no_switchport(self):
+        dev, s, term = make_device("cisco_ios", "R1", model="c8300")
+        run(s, term, "enable", "conf t", "interface gi0/0/0")
+        out = run(s, term, "ip address 10.0.0.1 255.255.255.0")
+        self.assertNotIn("L2", out)
+        self.assertEqual(dev.state.get_interface("GigabitEthernet0/0/0").ip,
+                         "10.0.0.1")
+        out = run(s, term, "switchport")
+        self.assertIn("% Invalid input", out)
+
+
+class LicensingTest(unittest.TestCase):
+    def setUp(self):
+        self.dev, self.s, self.term = make_device("cisco_ios", "SW1", model="c9300")
+        run(self.s, self.term, "enable")
+
+    def test_default_license(self):
+        out = run(self.s, self.term, "show license summary")
+        self.assertIn("network-advantage", out)
+        self.assertIn("dna-advantage", out)
+        self.assertIn("IN USE", out)
+
+    def test_c9200_defaults_to_essentials(self):
+        dev, s, term = make_device("cisco_ios", "SW2", model="c9200")
+        out = run(s, term, "show license summary")
+        self.assertIn("network-essentials", out)
+        self.assertIn("dna-essentials", out)
+
+    def test_license_boot_requires_reload(self):
+        out = run(self.s, self.term, "conf t",
+                  "license boot level network-essentials addon dna-essentials")
+        self.assertIn("take effect on next boot", out)
+        run(self.s, self.term, "end")
+        # still the old license before reload
+        out = run(self.s, self.term, "show license summary")
+        self.assertIn("network-advantage", out)
+        # show version shows pending level for next reboot
+        out = run(self.s, self.term, "show version")
+        self.assertIn("network-essentials", out)
+        # reload (confirm with empty line) applies it
+        run(self.s, self.term, "reload", "")
+        self.assertTrue(self.s.done)
+        self.assertEqual(self.dev.personality.license_current,
+                         ("network-essentials", "dna-essentials"))
+
+    def test_invalid_license_level(self):
+        out = run(self.s, self.term, "conf t", "license boot level dna-super")
+        self.assertIn("% Invalid input", out)
+
+    def test_reload_cancel(self):
+        run(self.s, self.term, "reload", "n")
+        self.assertFalse(self.s.done)
+
+    def test_show_license_status(self):
+        out = run(self.s, self.term, "show license status")
+        self.assertIn("Smart Licensing Using Policy:", out)
+
+    def test_nxos_license_tracks_features(self):
+        dev, s, term = make_device("cisco_nxos", "N1")
+        out = run(s, term, "show license usage")
+        self.assertIn("LAN_ENTERPRISE_SERVICES_PKG", out)
+        self.assertIn("Unused", out)
+        run(s, term, "conf t", "feature bgp", "end")
+        out = run(s, term, "show license usage")
+        lan = [l for l in out.splitlines() if "LAN_ENTERPRISE" in l][0]
+        self.assertIn("In use", lan)
+
+
+class NXOSCheckpointTest(unittest.TestCase):
+    def setUp(self):
+        self.dev, self.s, self.term = make_device("cisco_nxos", "N1")
+
+    def test_checkpoint_and_rollback(self):
+        run(self.s, self.term, "checkpoint before-change")
+        run(self.s, self.term, "conf t", "switchname CHANGED",
+            "feature ospf", "vlan 10", "end")
+        self.assertEqual(self.dev.state.hostname, "CHANGED")
+        out = run(self.s, self.term,
+                  "rollback running-config checkpoint before-change")
+        self.assertIn("Rollback completed successfully.", out)
+        self.assertEqual(self.dev.state.hostname, "N1")
+        self.assertNotIn("ospf", self.dev.personality.features)
+        self.assertNotIn(10, self.dev.state.vlans)
+
+    def test_rollback_unknown_checkpoint(self):
+        out = run(self.s, self.term,
+                  "rollback running-config checkpoint nope")
+        self.assertIn("does not exist", out)
+
+    def test_show_module(self):
+        dev, s, term = make_device("cisco_nxos", "N2", model="n9200")
+        out = run(s, term, "show module")
+        self.assertIn("N9K-C9236C", out)
+        self.assertIn("36", out)
+
+    def test_nxos_reload_confirm(self):
+        run(self.s, self.term, "reload")
+        self.assertIsNotNone(self.s.pending_confirm)
+        run(self.s, self.term, "n")
+        self.assertFalse(self.s.done)
+        run(self.s, self.term, "reload", "y")
+        self.assertTrue(self.s.done)
+
+
+class JunosSecurityTest(unittest.TestCase):
+    def setUp(self):
+        self.dev, self.s, self.term = make_device("juniper_junos", "fw1",
+                                                  model="srx345")
+
+    def test_zone_binding_and_show(self):
+        run(self.s, self.term, "configure",
+            "set security zones security-zone trust interfaces ge-0/0/1",
+            "set security zones security-zone untrust interfaces ge-0/0/0",
+            "commit", "exit")
+        out = run(self.s, self.term, "show security zones")
+        self.assertIn("Security zone: trust", out)
+        self.assertIn("ge-0/0/1.0", out)
+        out = run(self.s, self.term, "show configuration")
+        self.assertIn("security-zone trust", out)
+
+    def test_interface_single_zone(self):
+        out = run(self.s, self.term, "configure",
+                  "set security zones security-zone trust interfaces ge-0/0/1",
+                  "set security zones security-zone untrust interfaces ge-0/0/1")
+        self.assertIn("already assigned to another zone trust", out)
+
+    def test_show_chassis_hardware_srx345(self):
+        out = run(self.s, self.term, "show chassis hardware")
+        self.assertIn("SRX345", out)
+        self.assertIn("16x GE Base PIC", out)
+
+    def test_show_chassis_hardware_vsrx(self):
+        dev, s, term = make_device("juniper_junos", "fw2")
+        out = run(s, term, "show chassis hardware")
+        self.assertIn("Virtual FPC", out)
+
+    def test_show_system_license(self):
+        out = run(self.s, self.term, "show system license")
+        self.assertIn("idp-sig", out)
+        dev, s, term = make_device("juniper_junos", "fw2")
+        out = run(s, term, "show system license")
+        self.assertIn("virtual-appliance", out)
+
+    def test_commit_confirmed_rollback_on_exit(self):
+        run(self.s, self.term, "configure",
+            "set system host-name changed", "commit confirmed")
+        self.assertEqual(self.dev.state.hostname, "changed")
+        out = run(self.s, self.term, "exit")   # never confirmed
+        self.assertIn("automatic rollback", out)
+        self.assertEqual(self.dev.state.hostname, "fw1")
+
+    def test_commit_confirmed_then_confirm(self):
+        run(self.s, self.term, "configure",
+            "set system host-name changed", "commit confirmed", "commit", "exit")
+        self.assertEqual(self.dev.state.hostname, "changed")
+
+    def test_request_system_reboot(self):
+        run(self.s, self.term, "request system reboot", "yes")
+        self.assertTrue(self.s.done)
+
+
+class FortiFirewallTest(unittest.TestCase):
+    def setUp(self):
+        self.dev, self.s, self.term = make_device("fortios", "FGT1")
+
+    def test_address_object(self):
+        run(self.s, self.term, "config firewall address", "edit lan-net",
+            "set subnet 192.168.1.0 255.255.255.0", "next", "end")
+        out = run(self.s, self.term, "show firewall address")
+        self.assertIn('edit "lan-net"', out)
+        self.assertIn("set subnet 192.168.1.0 255.255.255.0", out)
+
+    def test_policy_requires_mandatory_attributes(self):
+        out = run(self.s, self.term, "config firewall policy", "edit 1",
+                  "set action accept", "next")
+        self.assertIn("Attribute 'srcintf' MUST be set.", out)
+        self.assertIn("Command fail. Return code -56", out)
+        self.assertEqual(self.s.mode, "fwpol_edit")   # stays in edit
+
+    def test_full_policy(self):
+        out = run(self.s, self.term, "config firewall policy", "edit 1",
+                  "set name lan-to-wan",
+                  "set srcintf port2", "set dstintf port1",
+                  "set srcaddr all", "set dstaddr all",
+                  "set action accept", "set schedule always",
+                  "set service ALL", "set nat enable", "next", "end")
+        self.assertNotIn("MUST be set", out)
+        out = run(self.s, self.term, "show firewall policy")
+        self.assertIn('set name "lan-to-wan"', out)
+        self.assertIn('set srcintf "port2"', out)
+        self.assertIn("set nat enable", out)
+
+    def test_policy_rejects_unknown_interface(self):
+        out = run(self.s, self.term, "config firewall policy", "edit 1",
+                  "set srcintf port99")
+        self.assertIn("entry not found in datasource", out)
+
+    def test_policy_rejects_unknown_address(self):
+        out = run(self.s, self.term, "config firewall policy", "edit 1",
+                  "set srcaddr badobj")
+        self.assertIn("entry not found in datasource", out)
+
+    def test_cannot_delete_address_in_use(self):
+        run(self.s, self.term, "config firewall address", "edit web-srv",
+            "set subnet 10.0.0.80 255.255.255.255", "end")
+        run(self.s, self.term, "config firewall policy", "edit 1",
+            "set srcintf port1", "set dstintf port2",
+            "set srcaddr all", "set dstaddr web-srv",
+            "set action accept", "set schedule always",
+            "set service HTTP", "end")
+        out = run(self.s, self.term, "config firewall address",
+                  "delete web-srv")
+        self.assertIn("currently in use by policy 1", out)
+
+    def test_execute_reboot_confirm(self):
+        run(self.s, self.term, "execute reboot", "n")
+        self.assertFalse(self.s.done)
+        run(self.s, self.term, "execute reboot", "y")
+        self.assertTrue(self.s.done)
+
+    def test_performance_status(self):
+        out = run(self.s, self.term, "get system performance status")
+        self.assertIn("CPU states:", out)
+        self.assertIn("Uptime:", out)
+
+
+class RebootConfirmTest(unittest.TestCase):
+    def test_huawei_reboot(self):
+        dev, s, term = make_device("huawei_vrp", "HW1")
+        run(s, term, "reboot", "N")
+        self.assertFalse(s.done)
+        run(s, term, "reboot", "Y")
+        self.assertTrue(s.done)
+
+    def test_huawei_display_device(self):
+        dev, s, term = make_device("huawei_vrp", "HW1")
+        out = run(s, term, "display device")
+        self.assertIn("MPUA", out)
+        self.assertIn("Master", out)
+
+    def test_huawei_display_license(self):
+        dev, s, term = make_device("huawei_vrp", "HW1")
+        out = run(s, term, "display license")
+        self.assertIn("License state", out)
 
 
 class TopologyTest(unittest.TestCase):

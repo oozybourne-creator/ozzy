@@ -93,6 +93,9 @@ class HuaweiVRP(Personality):
         add("display vlan", self.cmd_display_vlan, "VLAN information", showable)
         add("ping <target>", self.cmd_ping, "Ping function", anyview)
         add("save", self.cmd_save, "Save configuration", user)
+        add("display license", self.cmd_display_license, "License information", showable)
+        add("display device", self.cmd_display_device, "Device status", showable)
+        add("reboot", self.cmd_reboot, "Reboot the device", user)
 
         add("sysname <name>", self.cmd_sysname, "Specify the host name", system)
         add("interface <ifname>", self.cmd_interface, "Select an interface", system)
@@ -129,6 +132,38 @@ class HuaweiVRP(Personality):
     def cmd_save(self, session: Session, args) -> None:
         session.write("The current configuration will be written to the device.")
         session.write("Info: The configuration was saved successfully.")
+
+    def cmd_display_license(self, session: Session, args) -> None:
+        session.write("Active License   : flash:/license.dat")
+        session.write("License state    : Normal")
+        session.write(f"{'Item name':<28}{'Item version':<15}{'Value':<8}Description")
+        session.write(f"{'LCR5S00NE4001':<28}{'1.0':<15}{'1':<8}NE40E Basic Software")
+        session.write(f"{'LCR5S00L3VP01':<28}{'1.0':<15}{'1':<8}L3VPN Function")
+
+    def cmd_display_device(self, session: Session, args) -> None:
+        session.write(f"{self.model}'s Device status:")
+        session.write(f"{'Slot':<6}{'Sub':<5}{'Type':<14}{'Online':<9}"
+                      f"{'Power':<9}{'Register':<11}{'Status':<9}Role")
+        session.write("-" * 70)
+        session.write(f"{'1':<6}{'--':<5}{'LPUF-120':<14}{'Present':<9}"
+                      f"{'PowerOn':<9}{'Registered':<11}{'Normal':<9}NA")
+        session.write(f"{'9':<6}{'--':<5}{'MPUA':<14}{'Present':<9}"
+                      f"{'PowerOn':<9}{'Registered':<11}{'Normal':<9}Master")
+
+    def cmd_reboot(self, session: Session, args) -> None:
+        session.write("Info: The system is now comparing the configuration, "
+                      "please wait.")
+        session.write("Warning: All the configuration will be saved to the "
+                      "configuration file for the next startup. Continue? [Y/N]:")
+
+        def confirm(line: str) -> None:
+            if line.strip().lower() not in ("y", "yes"):
+                return
+            import time as _time
+            self.device.boot_time = _time.time()
+            session.write("Info: system is rebooting, please wait...")
+            session.done = True
+        session.pending_confirm = confirm
 
     # -- display handlers -------------------------------------------------
 

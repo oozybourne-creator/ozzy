@@ -27,6 +27,33 @@
 - FortiOS のステージング(`set` した値は `next` / `end` で反映、`abort` で破棄)
 - NX-OS の `feature` 有効化モデル(`feature ospf` → `show feature` / running-config に反映)
 
+### 機器固有の挙動
+
+**Catalyst 9200/9300(スイッチプロファイル)**
+- **L2/L3 スイッチポートモデル**: 物理ポートはデフォルト L2 で、`ip address` は `% IP addresses may not be configured on L2 links.` で拒否。`no switchport` で routed port 化、`switchport` に戻すと IP 設定は消える(実機同様)
+- `switchport mode access|trunk`、`switchport access vlan`(未作成 VLAN は `% Access VLAN does not exist. Creating vlan N` で自動作成)、`switchport trunk allowed vlan`
+- `show interfaces status`(routed / trunk / access VLAN 表示)、`show interfaces trunk`、`show switch`(スタック)、`show inventory`(PID/SN)
+- **DNA ライセンス**: `show license summary / status / usage`、`license boot level <base> [addon <addon>]` は「次回リブートで有効」— `reload`(確認プロンプト付き)で初めて反映され、`show version` に Current / Next reboot の両方が表示される
+
+**Catalyst 8300**: ルーターなので switchport なし。network-advantage ライセンス、c8000be ソフトウェア表記
+
+**NX-OS(Nexus 9300v / 9236C)**
+- ポートはデフォルト L2(`ERROR: IP addresses may not be configured on L2 links`)
+- `checkpoint <name>` / `rollback running-config checkpoint <name>`(hostname・interface・VLAN・feature を巻き戻し)
+- `show module`(9236C は 36x100G モジュール表示)、`show license usage`(BGP/OSPF 等の feature 有効化で LAN_ENTERPRISE_SERVICES_PKG が In use に変化)
+
+**SRX(vSRX / SRX345)**
+- **security zone**: `set security zones security-zone trust interfaces ge-0/0/1`(1 インターフェース 1 ゾーン制約あり)、`show security zones`、show configuration の security ブロック
+- `commit confirmed`: 確認しないまま設定モードを抜けると自動ロールバック(実機は10分タイマー。シミュレーターでは exit 時に発火)
+- `show chassis hardware`(SRX345 は RE-SRX345 + 16x GE Base PIC、vSRX は Virtual FPC)、`show system license`(モデルで内容が変化)
+
+**FortiGate**
+- **ファイアウォールポリシー**: `config firewall address` / `config firewall policy` の完全なセクション編集。必須属性(srcintf/dstintf/srcaddr/dstaddr/schedule/service)未設定で `next` すると `Attribute 'srcintf' MUST be set.` で拒否され edit に留まる
+- 存在しないインターフェース/アドレスオブジェクト参照は `entry not found in datasource`。ポリシーで使用中のアドレスオブジェクトは削除不可
+- `get system performance status`、`execute reboot`(y/n 確認)
+
+**全ベンダー共通**: 機種固有の確認プロンプト付き再起動(IOS `[confirm]`、NX-OS `(y/n)? [n]`、Junos `[yes,no] (no)`、FortiOS `(y/n)`、VRP `[Y/N]:`)。再起動で uptime がリセットされ、保留中のライセンス変更が反映される
+
 ## 使い方
 
 ### 1. 単体デバイスの対話コンソール

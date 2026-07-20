@@ -24,9 +24,15 @@ class AristaEOS(CiscoIOS):
             key="veos", model="vEOS-lab",
             interfaces=("Ethernet1", "Ethernet2", "Ethernet3", "Management1"),
             versions=("4.30.4M", "4.28.10.1M", "4.32.2F"),
-            aliases=("veos-lab",)),
+            aliases=("veos-lab",),
+            extra={"switch": "yes",
+                   "pid": "vEOS-lab", "sn": "SIM00EOS0001",
+                   "descr": "Arista vEOS-lab"}),
     }
     default_profile = "veos"
+
+    def _l2_error(self, session: Session) -> None:
+        session.write("% IP address cannot be assigned to a switched interface")
 
     def banner(self) -> str:
         return ""

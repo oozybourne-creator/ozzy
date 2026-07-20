@@ -61,6 +61,9 @@ class Topology:
                 if conf.get("ip"):
                     ip, plen = conf["ip"].split("/")
                     iface.set_address(ip, int(plen))
+                    # An addressed port in the topology is a routed port,
+                    # even on platforms whose ports default to L2.
+                    iface.switchport = False
                 if conf.get("description"):
                     iface.description = conf["description"]
                 if conf.get("shutdown"):

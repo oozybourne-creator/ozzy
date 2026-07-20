@@ -35,19 +35,30 @@ class CiscoNXOS(CiscoIOS):
             interfaces=("Ethernet1/1", "Ethernet1/2", "Ethernet1/3", "mgmt0"),
             versions=_NXOS_VERSIONS,
             aliases=("9300v", "nexus9300v"),
-            extra={"cpu": "Intel(R) Xeon(R) Platinum CPU with 8154836 kB of memory."}),
+            extra={"cpu": "Intel(R) Xeon(R) Platinum CPU with 8154836 kB of memory.",
+                   "switch": "yes",
+                   "pid": "N9K-9000v", "sn": "9SIMNXOS00A",
+                   "descr": "Nexus9000 9000v Chassis",
+                   "mod_ports": "64",
+                   "mod_type": "Nexus 9000v 64 port Ethernet Module"}),
         "n9200": HardwareProfile(
             key="n9200", model="Nexus9000 C9236C",
             interfaces=tuple(f"Ethernet1/{i}" for i in range(1, 37)) + ("mgmt0",),
             versions=_NXOS_VERSIONS,
             aliases=("nexus9200", "9236c", "n9k-c9236c", "9200"),
             extra={"cpu": "Intel(R) Xeon(R) CPU D-1528 @ 1.90GHz with "
-                          "16400744 kB of memory."}),
+                          "16400744 kB of memory.",
+                   "switch": "yes",
+                   "pid": "N9K-C9236C", "sn": "FDO0000B0BB",
+                   "descr": "Nexus9000 C9236C Chassis",
+                   "mod_ports": "36",
+                   "mod_type": "36x40/100G QSFP28 Ethernet Module"}),
     }
     default_profile = "n9300v"
 
     def __init__(self, device, model=None, os_version=None):
         self.features: Set[str] = set()
+        self.checkpoints = {}   # name -> device state snapshot
         super().__init__(device, model=model, os_version=os_version)
 
     # NX-OS logs straight into privileged EXEC.
@@ -84,6 +95,11 @@ class CiscoNXOS(CiscoIOS):
         add("switchname <name>", self.cmd_hostname, "Configure system's network name", ["config"])
         # NX-OS interface addressing is CIDR-style: ip address 10.0.0.1/24
         add("ip address <cidr>", self.cmd_ip_address_cidr, "Configure IP address (addr/prefix)", ["config-if"])
+        add("show module", self.cmd_show_module, "Show module information", show_modes)
+        add("show license usage", self.cmd_show_license_usage, "Show current license usage", show_modes)
+        add("checkpoint <name>", self.cmd_checkpoint, "Create a configuration checkpoint", ["priv"])
+        add("show checkpoint summary", self.cmd_show_checkpoints, "Summary of checkpoints", show_modes)
+        add("rollback running-config checkpoint <name>", self.cmd_rollback, "Rollback to a checkpoint", ["priv"])
 
     def _resolve_ifname(self, session: Session, raw: str):
         full = expand(raw, IF_PREFIXES)
@@ -152,6 +168,116 @@ Active Package(s):
     def cmd_show_switchname(self, session: Session, args) -> None:
         session.write(self.device.hostname)
 
+    def _l2_error(self, session: Session) -> None:
+        session.write("ERROR: IP addresses may not be configured on L2 links")
+
+    def cmd_reload(self, session: Session, args) -> None:
+        session.write("This command will reboot the system. (y/n)?  [n]")
+
+        def confirm(line: str) -> None:
+            if line.strip().lower() not in ("y", "yes"):
+                return
+            import time as _time
+            self.device.boot_time = _time.time()
+            session.write("")
+            session.write("%$ VDC-1 %$ %PLATFORM-2-PFM_SYSTEM_RESET: "
+                          "Manual system restart from Command Line Interface")
+            session.done = True
+        session.pending_confirm = confirm
+
+    def cmd_show_module(self, session: Session, args) -> None:
+        ext = self.profile.extra
+        session.write(f"{'Mod':<4}{'Ports':<7}{'Module-Type':<40}"
+                      f"{'Model':<22}Status")
+        session.write(f"{'-' * 3:<4}{'-' * 5:<7}{'-' * 38:<40}"
+                      f"{'-' * 20:<22}{'-' * 9}")
+        session.write(f"{'1':<4}{ext['mod_ports']:<7}{ext['mod_type']:<40}"
+                      f"{ext['pid']:<22}active *")
+        session.write("")
+        session.write(f"{'Mod':<4}{'Sw':<24}{'Hw':<9}Slot")
+        session.write(f"{'-' * 3:<4}{'-' * 22:<24}{'-' * 7:<9}{'-' * 4}")
+        session.write(f"{'1':<4}{self.version:<24}{'1.0':<9}NA")
+
+    def cmd_show_license_usage(self, session: Session, args) -> None:
+        # LAN_ENTERPRISE covers routing protocol features on N9K.
+        ent_used = bool(self.features & {"bgp", "ospf", "eigrp", "pim"})
+        session.write(f"{'Feature':<30}{'Ins':<5}{'Lic':<6}{'Status':<7}"
+                      f"{'Expiry Date':<12}Comments")
+        session.write(f"{'':<35}{'Count':<6}")
+        session.write("-" * 80)
+        status = "In use" if ent_used else "Unused"
+        session.write(f"{'LAN_ENTERPRISE_SERVICES_PKG':<30}{'No':<5}{'-':<6}"
+                      f"{status:<7}{'':<12}-")
+        session.write(f"{'NXOS_ESSENTIALS':<30}{'No':<5}{'-':<6}"
+                      f"{'Unused':<7}{'':<12}-")
+        session.write("-" * 80)
+
+    # -- checkpoint / rollback -------------------------------------------
+
+    def _snapshot_config(self) -> dict:
+        d = self.device
+        return {
+            "hostname": d.hostname,
+            "features": set(self.features),
+            "vlans": dict(d.vlans),
+            "interfaces": {
+                name: (i.ip, i.prefixlen, i.admin_up, i.description,
+                       i.switchport, i.mode, i.access_vlan)
+                for name, i in d.interfaces.items()
+            },
+        }
+
+    def _restore_config(self, snap: dict) -> None:
+        d = self.device
+        d.hostname = snap["hostname"]
+        self.features = set(snap["features"])
+        d.vlans = dict(snap["vlans"])
+        for name in list(d.interfaces):
+            if name not in snap["interfaces"]:
+                del d.interfaces[name]
+        for name, (ip, plen, admin_up, descr, swport, mode, avlan) \
+                in snap["interfaces"].items():
+            iface = d.get_interface(name, create=True)
+            if ip is not None:
+                iface.set_address(ip, plen)
+            else:
+                iface.clear_address()
+            iface.admin_up = admin_up
+            iface.description = descr
+            iface.switchport = swport
+            iface.mode = mode
+            iface.access_vlan = avlan
+
+    def cmd_checkpoint(self, session: Session, args) -> None:
+        self.checkpoints[args["name"]] = self._snapshot_config()
+        session.write("............Done")
+
+    def cmd_show_checkpoints(self, session: Session, args) -> None:
+        if not self.checkpoints:
+            session.write("No checkpoints found")
+            return
+        for i, name in enumerate(self.checkpoints, 1):
+            session.write(f"{i}) {name}:")
+            session.write("   Created by admin")
+            session.write("   Description: None")
+            session.write("")
+
+    def cmd_rollback(self, session: Session, args) -> None:
+        name = args["name"]
+        if name not in self.checkpoints:
+            session.write(f"ERROR: checkpoint {name} does not exist")
+            return
+        self._restore_config(self.checkpoints[name])
+        session.write("Note: Applying config parallelly may fail Rollback verification")
+        session.write("Collecting Running-Config")
+        session.write("Generating Rollback Patch")
+        session.write("Executing Rollback Patch")
+        session.write("Generating Running-config for verification")
+        session.write("Generating Patch for verification")
+        session.write("Verification is Successful.")
+        session.write("")
+        session.write("Rollback completed successfully.")
+
     def cmd_feature(self, session: Session, args) -> None:
         feat = args["feature"].lower()
         if feat not in AVAILABLE_FEATURES:
@@ -170,6 +296,10 @@ Active Package(s):
             session.write(f"{feat:<22}{'1':<10}{state}")
 
     def cmd_ip_address_cidr(self, session: Session, args) -> None:
+        iface = self.device.get_interface(session.ctx["ifname"])
+        if self._is_switchport(iface):
+            self._l2_error(session)
+            return
         try:
             parsed = ipaddress.ip_interface(args["cidr"])
             if "/" not in args["cidr"]:
@@ -177,7 +307,6 @@ Active Package(s):
         except ValueError:
             session.write("% Invalid IP address")
             return
-        iface = self.device.get_interface(session.ctx["ifname"])
         iface.set_address(str(parsed.ip), parsed.network.prefixlen)
 
     def cmd_show_run(self, session: Session, args) -> None:

@@ -91,10 +91,14 @@ class JuniperJunos(Personality):
                 }
                 for name, iface in d.interfaces.items()
             },
+            "zones": {zone: sorted(ifaces) for zone, ifaces
+                      in d.extras.get("zones", {}).items()},
         }
 
     def _apply(self, session: Session) -> None:
-        cand = self._candidate(session)
+        self._apply_conf(self._candidate(session))
+
+    def _apply_conf(self, cand: dict) -> None:
         d = self.device
         d.hostname = cand["hostname"]
         seen = set()
@@ -111,6 +115,8 @@ class JuniperJunos(Personality):
         for name in list(d.interfaces):
             if name not in seen:
                 del d.interfaces[name]
+        d.extras["zones"] = {zone: sorted(ifaces) for zone, ifaces
+                             in cand.get("zones", {}).items()}
 
     def _dirty(self, session: Session) -> bool:
         return self._candidate(session) != self._snapshot()
@@ -135,6 +141,10 @@ class JuniperJunos(Personality):
         add("show configuration", self.cmd_show_configuration, "Show configuration information", op)
         add("show route", self.cmd_show_route, "Show routing table information", op)
         add("show system uptime", self.cmd_show_uptime, "Show system uptime", op)
+        add("show system license", self.cmd_show_license, "Show feature licenses information", op)
+        add("show chassis hardware", self.cmd_show_chassis, "Show installed hardware components", op)
+        add("show security zones", self.cmd_show_zones, "Show security zone information", op)
+        add("request system reboot", self.cmd_reboot, "Reboot the system", op)
         add("ping <target>", self.cmd_ping, "Ping remote target", op)
 
         add("set system host-name <name>", self.cmd_set_hostname, "Hostname for this router", conf)
@@ -146,7 +156,11 @@ class JuniperJunos(Personality):
         add("delete interfaces <ifname> description", self.cmd_del_description, "Delete description", conf)
         add("delete interfaces <ifname> disable", self.cmd_del_disable, "Re-enable this interface", conf)
         add("delete interfaces <ifname>", self.cmd_del_interface, "Delete interface configuration", conf)
+        add("set security zones security-zone <zone> interfaces <ifname>", self.cmd_set_zone_iface, "Interfaces that are part of this zone", conf)
+        add("delete security zones security-zone <zone> interfaces <ifname>", self.cmd_del_zone_iface, "Delete zone interface", conf)
+        add("delete security zones security-zone <zone>", self.cmd_del_zone, "Delete security zone", conf)
         add("commit", self.cmd_commit, "Commit current set of changes", conf)
+        add("commit confirmed", self.cmd_commit_confirmed, "Automatically rollback if not confirmed", conf)
         add("commit check", self.cmd_commit_check, "Check correctness of syntax", conf)
         add("rollback", self.cmd_rollback, "Roll back to previous committed configuration", conf)
         add("rollback 0", self.cmd_rollback, "Roll back to previous committed configuration", conf)
@@ -164,6 +178,14 @@ class JuniperJunos(Personality):
 
     def cmd_exit(self, session: Session, args) -> None:
         if session.mode == "conf":
+            if "confirm_rollback" in session.ctx:
+                # A `commit confirmed` was never confirmed; roll back.
+                # (The real box does this on a 10-minute timer; the
+                # simulator triggers it when leaving configuration mode.)
+                self._apply_conf(session.ctx.pop("confirm_rollback"))
+                session.ctx["candidate"] = self._snapshot()
+                session.write("commit confirmed rollback: automatic rollback "
+                              "(commit was not confirmed)")
             if self._dirty(session):
                 session.write("The configuration has been changed but not committed")
                 session.write("Discarding uncommitted changes")
@@ -255,6 +277,20 @@ JUNOS Routing Software Suite [{self.version}]
         session.write("system {")
         session.write(f"    host-name {conf['hostname']};")
         session.write("}")
+        zones = conf.get("zones", {})
+        if zones:
+            session.write("security {")
+            session.write("    zones {")
+            for zone in sorted(zones):
+                session.write(f"        security-zone {zone} {{")
+                if zones[zone]:
+                    session.write("            interfaces {")
+                    for unit in zones[zone]:
+                        session.write(f"                {unit};")
+                    session.write("            }")
+                session.write("        }")
+            session.write("    }")
+            session.write("}")
         session.write("interfaces {")
         for name in sorted(conf["interfaces"]):
             ic = conf["interfaces"][name]
@@ -363,11 +399,120 @@ JUNOS Routing Software Suite [{self.version}]
     def cmd_del_interface(self, session: Session, args) -> None:
         self._candidate(session)["interfaces"].pop(args["ifname"], None)
 
+    # -- security zones ---------------------------------------------------
+
+    @staticmethod
+    def _unit_name(ifname: str) -> str:
+        return ifname if "." in ifname else f"{ifname}.0"
+
+    def cmd_set_zone_iface(self, session: Session, args) -> None:
+        zones = self._candidate(session).setdefault("zones", {})
+        unit = self._unit_name(args["ifname"])
+        members = zones.setdefault(args["zone"], [])
+        # An interface belongs to at most one zone.
+        for zone, ifaces in zones.items():
+            if zone != args["zone"] and unit in ifaces:
+                session.write(f"error: Interface {unit} already assigned "
+                              f"to another zone {zone}")
+                session.write("")
+                return
+        if unit not in members:
+            members.append(unit)
+            members.sort()
+
+    def cmd_del_zone_iface(self, session: Session, args) -> None:
+        zones = self._candidate(session).get("zones", {})
+        unit = self._unit_name(args["ifname"])
+        if args["zone"] in zones and unit in zones[args["zone"]]:
+            zones[args["zone"]].remove(unit)
+
+    def cmd_del_zone(self, session: Session, args) -> None:
+        self._candidate(session).get("zones", {}).pop(args["zone"], None)
+
+    def cmd_show_zones(self, session: Session, args) -> None:
+        zones = self.device.extras.get("zones", {})
+        if not zones:
+            return
+        for zone in sorted(zones):
+            members = zones[zone]
+            session.write(f"Security zone: {zone}")
+            session.write("  Send reset for non-SYN session TCP packets: Off")
+            session.write("  Policy configurable: Yes")
+            session.write(f"  Interfaces bound: {len(members)}")
+            session.write("  Interfaces:")
+            for unit in members:
+                session.write(f"    {unit}")
+
+    # -- hardware / licensing --------------------------------------------
+
+    def cmd_show_chassis(self, session: Session, args) -> None:
+        session.write("Hardware inventory:")
+        session.write(f"{'Item':<17}{'Version':<9}{'Part number':<13}"
+                      f"{'Serial number':<18}Description")
+        if self.profile.key == "srx345":
+            session.write(f"{'Chassis':<17}{'':<9}{'':<13}{'CW3617AF0000':<18}SRX345")
+            session.write(f"{'Routing Engine':<17}{'REV 0x08':<9}{'750-057177':<13}"
+                          f"{'CW3617AF0000':<18}RE-SRX345")
+            session.write(f"{'FPC 0':<17}{'':<9}{'':<13}{'':<18}FPC")
+            session.write(f"{'  PIC 0':<17}{'':<9}{'':<13}{'':<18}16x GE Base PIC")
+            session.write(f"{'Power Supply 0':<17}")
+        else:
+            session.write(f"{'Chassis':<17}{'':<9}{'':<13}{'VM000SIM0000':<18}VSRX")
+            session.write(f"{'Midplane':<17}")
+            session.write(f"{'System IO':<17}")
+            session.write(f"{'Routing Engine':<17}{'':<9}{'':<13}{'':<18}VSRX-S")
+            session.write(f"{'FPC 0':<17}{'':<9}{'':<13}{'':<18}Virtual FPC")
+            session.write(f"{'  PIC 0':<17}{'':<9}{'':<13}{'':<18}Virtual GE")
+
+    def cmd_show_license(self, session: Session, args) -> None:
+        session.write("License usage:")
+        session.write(f"{'':<2}{'Feature name':<28}{'Licenses used':>13}"
+                      f"{'Licenses installed':>20}{'Licenses needed':>17}    Expiry")
+        if self.profile.key == "srx345":
+            feats = ("idp-sig", "appid-sig", "logical-system")
+        else:
+            feats = ("remote-access-ipsec-vpn-client", "virtual-appliance")
+        for feat in feats:
+            session.write(f"  {feat:<28}{0:>13}{1:>20}{0:>17}"
+                          "    2027-01-01 00:00:00 UTC")
+        session.write("")
+        session.write("Licenses installed:")
+        session.write("  License identifier: JUNOS000001")
+        session.write("  License version: 4")
+        session.write("  Valid for device: " +
+                      ("CW3617AF0000" if self.profile.key == "srx345"
+                       else "VM000SIM0000"))
+
+    def cmd_reboot(self, session: Session, args) -> None:
+        session.write("Reboot the system ? [yes,no] (no)")
+
+        def confirm(line: str) -> None:
+            if line.strip().lower() not in ("y", "yes"):
+                return
+            import time as _time
+            self.device.boot_time = _time.time()
+            session.write("")
+            session.write("Shutdown NOW!")
+            session.write("[pid 1428]")
+            session.done = True
+        session.pending_confirm = confirm
+
     def cmd_commit(self, session: Session, args) -> None:
+        session.ctx.pop("confirm_rollback", None)   # confirms a commit confirmed
         self._apply(session)
         session.ctx["candidate"] = self._snapshot()
         session.write("commit complete")
         session.write("")
+
+    def cmd_commit_confirmed(self, session: Session, args) -> None:
+        session.ctx["confirm_rollback"] = self._snapshot()
+        self._apply(session)
+        session.ctx["candidate"] = self._snapshot()
+        session.write("commit confirmed will be automatically rolled back in "
+                      "10 minutes unless confirmed")
+        session.write("commit complete")
+        session.write("")
+        session.write("# commit confirmed will be rolled back in 10 minutes")
 
     def cmd_commit_check(self, session: Session, args) -> None:
         session.write("configuration check succeeds")

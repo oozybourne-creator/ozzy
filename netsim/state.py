@@ -27,6 +27,13 @@ class Interface:
     speed_mbps: int = 1000
     rx_packets: int = field(default_factory=lambda: random.randint(1000, 200000))
     tx_packets: int = field(default_factory=lambda: random.randint(1000, 200000))
+    # L2/L3 role on switch platforms.  None = platform default (L2 on
+    # switches, routed on routers); True = forced switchport; False =
+    # routed port ("no switchport").
+    switchport: Optional[bool] = None
+    mode: str = "access"              # "access" | "trunk"
+    access_vlan: int = 1
+    trunk_allowed: str = "1-4094"
 
     @property
     def oper_up(self) -> bool:
@@ -80,6 +87,10 @@ class DeviceState:
         self.static_routes: List[StaticRoute] = []
         self.domain_name: str = ""
         self.boot_time: float = time.time()
+        # Vendor-specific state (e.g. Junos security zones) keyed by the
+        # personality that owns it; kept here so config models that
+        # snapshot/restore device state can include it.
+        self.extras: Dict[str, object] = {}
         # Set by Topology when the device participates in one.
         self.topology = None
 
