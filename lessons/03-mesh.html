@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Lesson 03: メッシュの正体と割り方 — Live2D モデリング講座</title>
+<meta name="description" content="アートメッシュの仕組みと、曲げたときに破綻しない分割の原則を学びます。" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230f8f96'/%3E%3Ctext x='16' y='23' font-size='15' font-family='sans-serif' font-weight='700' fill='%23fff' text-anchor='middle'%3EL2%3C/text%3E%3C/svg%3E" />
+<link rel="stylesheet" href="../assets/css/lesson.css" />
+</head>
+<body data-lesson-id="03-mesh">
+<a class="skip-link" href="#main">本文へスキップ</a>
+
+<header class="site-header">
+  <a class="brand" href="../index.html"><span class="mark">L2</span>Live2D モデリング講座</a>
+  <span class="spacer"></span>
+  <span class="header-progress" data-progress-readout></span>
+  <button class="header-btn" type="button" data-theme-toggle
+          aria-label="テーマを切り替える">☾</button>
+</header>
+
+<div class="layout">
+  <nav class="toc" data-toc aria-label="このページの目次">
+    <h2>目次</h2>
+  </nav>
+
+  <main id="main">
+    <div class="lesson-kicker">
+      <span class="stage-tag">Stage 1 図形で覚える</span>
+      <span>Lesson 03</span>
+      <span class="time-badge">⏱ 45 分</span>
+    </div>
+
+    <h1>メッシュの正体と割り方</h1>
+    <p class="lead">「なんとなく自動生成」から卒業します。割り方の理屈が分かると、破綻の原因が自分で特定できるようになります。</p>
+
+    <section class="goals">
+      <h2>このレッスンのゴール</h2>
+      <ul>
+      <li>メッシュが三角形の網であることを説明できる</li>
+      <li>曲げる方向に多く割る理由が分かる</li>
+      <li>自動生成と手動修正の使い分けができる</li>
+      <li>分割数は後から変えにくいと知っている</li>
+      </ul>
+    </section>
+
+<h2>メッシュは「絵を貼った網」</h2>
+
+<p>Live2D は絵をそのまま曲げているわけではありません。
+絵の上に<strong>三角形の網（メッシュ）</strong>をかぶせ、
+その網の頂点を動かすことで絵を歪ませています。</p>
+
+<p>ということは、<strong>網が粗ければ、粗くしか曲がりません。</strong>
+これがメッシュの分割数を気にする理由のすべてです。</p>
+
+<div class="demo" data-demo="mesh">
+  <div class="demo-head">
+    <p class="demo-title">分割数を変えて曲げてみる</p>
+    <span class="demo-hint">頂点をドラッグして動かせます</span>
+  </div>
+  <div class="demo-body">
+    <div class="demo-stage" data-stage></div>
+    <div class="demo-side" data-side></div>
+  </div>
+  <p class="demo-note" data-note></p>
+</div>
+
+<p>「髪（横）」を選び、<strong>横 2・縦 3 くらいに減らしてから「曲げてみる」を動かして</strong>ください。
+輪郭がカクカクに折れます。次に縦の分割を 10 くらいまで増やすと、なめらかに曲がります。</p>
+
+<h2>割り方の 4 原則</h2>
+
+<figure>
+  <div class="frame">
+<svg viewBox="0 0 700 220" role="img"
+     aria-label="メッシュの割り方の良い例と悪い例">
+  <g font-family="inherit">
+    <!-- 悪い例 -->
+    <text x="16" y="22" font-size="12" font-weight="700" fill="var(--danger)">
+      ✗ 曲げる方向に割れていない
+    </text>
+    <rect x="40" y="36" width="60" height="150" rx="26"
+          fill="var(--accent-soft)" stroke="var(--accent)" />
+    <g stroke="var(--danger)" stroke-width="1.2" fill="none">
+      <path d="M40 36 H100 M40 111 H100 M40 186 H100" />
+      <path d="M40 36 V186 M70 36 V186 M100 36 V186" />
+    </g>
+    <path d="M130 111 h34" stroke="var(--text-faint)" stroke-width="1.5"
+          marker-end="url(#mr-a)" />
+    <g>
+      <path d="M190 40 C214 60 226 96 220 130 C216 158 206 176 194 186
+               L176 178 C190 162 200 142 202 120 C204 96 196 66 178 48 Z"
+            fill="var(--accent-soft)" stroke="var(--accent)" />
+      <g stroke="var(--danger)" stroke-width="1.2" fill="none" opacity=".9">
+        <path d="M178 48 L220 62 M176 178 L214 152" />
+        <path d="M178 48 L176 178 M199 55 L195 165 M220 62 L214 152" />
+      </g>
+      <text x="200" y="208" font-size="11" fill="var(--danger)" text-anchor="middle">
+        角が立って折れる
+      </text>
+    </g>
+
+    <line x1="330" y1="20" x2="330" y2="200" stroke="var(--border)" stroke-dasharray="4 4" />
+
+    <!-- 良い例 -->
+    <text x="360" y="22" font-size="12" font-weight="700" fill="var(--ok)">
+      ✓ 曲げる方向に多く割る
+    </text>
+    <rect x="384" y="36" width="60" height="150" rx="26"
+          fill="var(--accent-soft)" stroke="var(--accent)" />
+    <g stroke="var(--ok)" stroke-width="1.2" fill="none">
+      <path d="M384 36 H444 M384 61 H444 M384 86 H444 M384 111 H444
+               M384 136 H444 M384 161 H444 M384 186 H444" />
+      <path d="M384 36 V186 M414 36 V186 M444 36 V186" />
+    </g>
+    <path d="M474 111 h34" stroke="var(--text-faint)" stroke-width="1.5"
+          marker-end="url(#mr-a)" />
+    <g>
+      <path d="M534 40 C558 60 570 96 564 130 C560 158 550 176 538 186
+               L520 178 C534 162 544 142 546 120 C548 96 540 66 522 48 Z"
+            fill="var(--accent-soft)" stroke="var(--accent)" />
+      <g stroke="var(--ok)" stroke-width="1" fill="none" opacity=".9">
+        <path d="M522 48 L558 60 M523 70 L562 82 M525 92 L563 104
+                 M525 114 L561 126 M523 136 L557 148 M520 178 L558 152" />
+        <path d="M522 48 L520 178 M542 52 L539 182 M558 60 L558 152" />
+      </g>
+      <text x="544" y="208" font-size="11" fill="var(--ok)" text-anchor="middle">
+        なめらかに曲がる
+      </text>
+    </g>
+    <defs>
+      <marker id="mr-a" viewBox="0 0 10 10" refX="9" refY="5"
+              markerWidth="7" markerHeight="7" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="var(--text-faint)" />
+      </marker>
+    </defs>
+  </g>
+</svg>
+  </div>
+  <figcaption>同じ絵でも、曲げたい方向に割れているかどうかで結果がまったく変わる。</figcaption>
+</figure>
+
+<ol class="steps">
+  <li><strong>曲げたい方向に多く割る</strong>
+    <p>髪や腕のように縦に曲がるものは、縦に多く割ります。横は少なくて構いません。
+    「全部を細かく」ではなく「必要な向きにだけ細かく」です。</p></li>
+
+  <li><strong>輪郭の境目に頂点を置く</strong>
+    <p>絵の縁と網の縁がずれていると、変形したときに絵が切れたり、
+    透明な部分が引き伸ばされて滲みます。</p></li>
+
+  <li><strong>動かさない場所は割らない</strong>
+    <p>分割が増えるほど編集が大変になり、実行時の負荷も上がります。
+    見た目が変わらないなら、割らないほうが正解です。</p></li>
+
+  <li><strong>まず自動生成、足りないところだけ手で直す</strong>
+    <p>最初から手で割る必要はありません。自動生成の結果を見て、
+    曲げたときに破綻する場所だけ頂点を足します。</p></li>
+</ol>
+
+<h2>自動生成の設定</h2>
+
+<p>自動生成には「どのくらい細かくするか」「絵の外側にどれだけ余白を取るか」といった
+設定があります。細かい数値はバージョンによって変わるので、
+<a href="https://docs.live2d.com/en/cubism-editor-manual/top/">公式マニュアル</a>の
+該当ページを見ながら調整してください。目安としては次の通りです。</p>
+
+<div class="table-scroll">
+  <table class="">
+    <thead><tr><th>パーツ</th><th>分割の考え方</th></tr></thead>
+    <tbody>
+      <tr><td>顔・体などの大きな面</td><td>中くらい。均等でよい</td></tr>
+      <tr><td>髪・リボンなど細長く揺れるもの</td><td>長さ方向に多め。幅方向は少なくてよい</td></tr>
+      <tr><td>目・口などの小さいパーツ</td><td>少なめ。形が単純なので細かくしても意味がない</td></tr>
+      <tr><td>瞳</td><td>ごく少なめ。基本的に移動だけで変形させない</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<div class="callout pitfall">
+  <p class="callout-title">つまずきポイント：あとから分割数を変えると変形が消える</p>
+  <p>キーフォームを作り込んだあとにメッシュを割り直すと、
+    それまでの変形が失われることがあります。</p>
+    <p><strong>メッシュの分割は、キーを打ち始める前に決めておく</strong>のが鉄則です。
+    どうしても後から直したいときは、必ず保存してから作業してください。</p>
+</div><section class="assignment">
+  <h2>課題 03</h2>
+  <div class="assignment-body">
+<p>Lesson 02 で作った図形モデルを使います。</p>
+    <ul class="checklist">
+    <li><input type="checkbox" /><label>頭（丸）のメッシュを自動生成し、ワイヤーフレームを表示した</label></li>
+    <li><input type="checkbox" /><label>分割数を極端に減らして、変形が粗くなるのを確認した</label></li>
+    <li><input type="checkbox" /><label>分割数を適切に戻した</label></li>
+    <li><input type="checkbox" /><label>細長い形（四角を縦長にしたもの）を追加し、縦に多く割った</label></li>
+    <li><input type="checkbox" /><label>上のデモで「口」を選び、小さいパーツは分割が少なくてよいことを確認した</label></li>
+  </ul>
+  </div>
+</section>
+
+    <div class="lesson-done">
+      <label><input type="checkbox" data-lesson-done /> このレッスンを完了にする</label>
+      <small>進捗はこのブラウザにだけ保存されます。</small>
+    </div>
+
+    <nav class="lesson-nav" aria-label="レッスンの移動">
+      <a class="prev" href="02-shapes.html"><span class="nav-dir">← 前のレッスン</span>図形だけで首をかしげさせる</a><a class="next" href="04-deformer.html"><span class="nav-dir">次のレッスン →</span>デフォーマ 2 種と親子関係</a>
+    </nav>
+  </main>
+</div>
+
+<footer class="site-footer">
+  <div class="inner">
+    <p><strong>Live2D モデリング講座</strong> — 初心者から、自分の絵をアプリ／ゲームで動かすまで。</p>
+    <p>この教材は Live2D 社とは関係のない独自の学習用資料です。「Live2D」「Cubism」は
+      株式会社 Live2D の商標です。ソフトの仕様・料金・ライセンス条件は変わることがあるため、
+      実際の作業前に必ず
+      <a href="https://docs.live2d.com/en/cubism-editor-manual/top/">公式マニュアル</a>で
+      最新の情報を確認してください。</p>
+    <p><a href="../index.html">トップへ戻る</a> ・
+      <a href="../reference/params.html">標準パラメータ一覧</a> ・
+      <a href="../reference/shortcuts.html">ショートカット早見表</a> ・
+      <a href="../reference/troubleshooting.html">つまずきポイント FAQ</a></p>
+  </div>
+</footer>
+
+<script defer src="../assets/js/lesson.js"></script>
+<script type="module" src="../assets/js/demos/mesh.js"></script>
+</body>
+</html>

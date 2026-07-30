@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Lesson 08: 顔の角度 X・Y・Z — Live2D モデリング講座</title>
+<meta name="description" content="この講座の最難関。輪郭とパーツで動く量を変えることで立体感を出します。" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230f8f96'/%3E%3Ctext x='16' y='23' font-size='15' font-family='sans-serif' font-weight='700' fill='%23fff' text-anchor='middle'%3EL2%3C/text%3E%3C/svg%3E" />
+<link rel="stylesheet" href="../assets/css/lesson.css" />
+</head>
+<body data-lesson-id="08-face-angle">
+<a class="skip-link" href="#main">本文へスキップ</a>
+
+<header class="site-header">
+  <a class="brand" href="../index.html"><span class="mark">L2</span>Live2D モデリング講座</a>
+  <span class="spacer"></span>
+  <span class="header-progress" data-progress-readout></span>
+  <button class="header-btn" type="button" data-theme-toggle
+          aria-label="テーマを切り替える">☾</button>
+</header>
+
+<div class="layout">
+  <nav class="toc" data-toc aria-label="このページの目次">
+    <h2>目次</h2>
+  </nav>
+
+  <main id="main">
+    <div class="lesson-kicker">
+      <span class="stage-tag">Stage 2 自分の絵で作る</span>
+      <span>Lesson 08</span>
+      <span class="time-badge">⏱ 4〜8 時間</span>
+    </div>
+
+    <h1>顔の角度 X・Y・Z</h1>
+    <p class="lead">最難関です。ここさえ越えれば「Live2D ができる人」になります。Z → Y → X の順に、簡単なほうから作ってください。</p>
+
+    <section class="goals">
+      <h2>このレッスンのゴール</h2>
+      <ul>
+      <li>角度 Z を回転デフォーマで作れる</li>
+      <li>角度 Y の上下の伸縮を作れる</li>
+      <li>角度 X で輪郭より顔パーツを大きく動かせる</li>
+      <li>ズレを 4 つの観点で自己チェックできる</li>
+      </ul>
+    </section>
+
+<h2>顔の角度が Live2D の山場</h2>
+
+<p>ここが一番難しく、一番差が出るところです。逆に言えば、
+<strong>ここさえ越えれば「Live2D ができる人」</strong>です。</p>
+
+<figure>
+  <div class="frame">
+<svg viewBox="0 0 700 250" role="img"
+     aria-label="顔の角度 X・Y・Z の違い">
+  <g font-family="inherit" font-size="11">
+    <g transform="translate(20,20)">
+      <text x="60" y="0" text-anchor="middle" font-size="12" font-weight="700"
+            fill="var(--accent-text)">角度 X</text>
+      <text x="60" y="18" text-anchor="middle" fill="var(--text-muted)">左右に振り向く</text>
+      <ellipse cx="60" cy="90" rx="42" ry="52" fill="var(--accent-soft)"
+               stroke="var(--accent)" />
+      <circle cx="52" cy="82" r="6" fill="var(--text)" />
+      <circle cx="80" cy="82" r="6" fill="var(--text)" />
+      <path d="M66 104 q8 8 16 0" stroke="var(--text)" fill="none" stroke-width="2" />
+      <path d="M30 160 h60" stroke="var(--accent)" stroke-width="2"
+            marker-end="url(#ang-a)" marker-start="url(#ang-a)" />
+      <text x="60" y="180" text-anchor="middle" fill="var(--text-faint)">-30 〜 30</text>
+    </g>
+
+    <g transform="translate(200,20)">
+      <text x="60" y="0" text-anchor="middle" font-size="12" font-weight="700"
+            fill="var(--accent-text)">角度 Y</text>
+      <text x="60" y="18" text-anchor="middle" fill="var(--text-muted)">うなずく</text>
+      <ellipse cx="60" cy="90" rx="46" ry="48" fill="var(--accent-soft)"
+               stroke="var(--accent)" />
+      <circle cx="46" cy="76" r="6" fill="var(--text)" />
+      <circle cx="74" cy="76" r="6" fill="var(--text)" />
+      <path d="M52 100 q8 8 16 0" stroke="var(--text)" fill="none" stroke-width="2" />
+      <path d="M122 136 v-92" stroke="var(--accent)" stroke-width="2"
+            marker-end="url(#ang-a)" marker-start="url(#ang-a)" />
+      <text x="60" y="180" text-anchor="middle" fill="var(--text-faint)">-30 〜 30</text>
+    </g>
+
+    <g transform="translate(380,20)">
+      <text x="60" y="0" text-anchor="middle" font-size="12" font-weight="700"
+            fill="var(--warn)">角度 Z</text>
+      <text x="60" y="18" text-anchor="middle" fill="var(--text-muted)">首をかしげる</text>
+      <g transform="rotate(-16 60 90)">
+        <ellipse cx="60" cy="90" rx="42" ry="50" fill="var(--warn-soft)"
+                 stroke="var(--warn)" />
+        <circle cx="46" cy="80" r="6" fill="var(--text)" />
+        <circle cx="74" cy="80" r="6" fill="var(--text)" />
+        <path d="M52 104 q8 8 16 0" stroke="var(--text)" fill="none" stroke-width="2" />
+      </g>
+      <circle cx="60" cy="146" r="4" fill="var(--warn)" />
+      <text x="60" y="180" text-anchor="middle" fill="var(--text-faint)">
+        回転デフォーマだけで作れる
+      </text>
+    </g>
+
+    <g transform="translate(548,34)" font-size="11" fill="var(--text-muted)">
+      <text x="0" y="0" font-size="12" font-weight="700" fill="var(--text)">難しさの順</text>
+      <text x="0" y="24" fill="var(--ok)">Z：かんたん</text>
+      <text x="12" y="42">回転 1 つ</text>
+      <text x="0" y="66" fill="var(--warn)">Y：ふつう</text>
+      <text x="12" y="84">上下の伸縮</text>
+      <text x="0" y="108" fill="var(--danger)">X：むずかしい</text>
+      <text x="12" y="126">輪郭とパーツの</text>
+      <text x="12" y="144">動き量が違う</text>
+      <text x="0" y="172">→ X を最後に作る</text>
+    </g>
+
+    <defs>
+      <marker id="ang-a" viewBox="0 0 10 10" refX="9" refY="5"
+              markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="var(--accent)" />
+      </marker>
+    </defs>
+  </g>
+</svg>
+  </div>
+  <figcaption>3 つの角度パラメータ。難易度は Z < Y < X の順。</figcaption>
+</figure>
+
+<p>作る順番は<strong>Z → Y → X</strong>を強くおすすめします。
+簡単なほうから成功体験を積んだほうが、確実に完成します。</p>
+
+<div class="demo" data-demo="face-angle">
+  <div class="demo-head">
+    <p class="demo-title">顔の角度を作り込む</p>
+    <span class="demo-hint">「デフォーマを重ねて表示」を入れてから X を動かしてください</span>
+  </div>
+  <div class="demo-body">
+    <div class="demo-stage" data-stage></div>
+    <div class="demo-side" data-side></div>
+  </div>
+  <p class="demo-note" data-note></p>
+</div>
+
+<h2>角度 Z：回転デフォーマ 1 つ</h2>
+
+<p>最も簡単です。<strong>頭全体を包む回転デフォーマ</strong>を作り、
+基準点を首の付け根に置いて、−30 / 0 / 30 で回すだけ。</p>
+
+<p>コツは<strong>基準点の位置</strong>だけです。頭のてっぺんに置くと、
+首をかしげたときに頭が横に飛んでいきます。首の付け根、
+あるいは少し下（喉のあたり）に置きます。</p>
+
+<h2>角度 Y：上下に伸縮させる</h2>
+
+<p>うなずく動きです。<strong>頭を包むワープデフォーマ</strong>で作ります。</p>
+
+<ul>
+  <li><strong>上を向く（+30）</strong>：顔のパーツが上に寄り、あごが伸び、額が詰まる</li>
+  <li><strong>下を向く（−30）</strong>：顔のパーツが下に寄り、額が広がり、あごが詰まる</li>
+</ul>
+
+<p>実際に自分の顔を鏡で見ながら作ると分かりやすいです。
+上を向くと額が見えなくなり、下を向くと額ばかりになります。</p>
+
+<h2>角度 X：輪郭とパーツで動く量を変える</h2>
+
+<p>これが本丸です。難しい理由は<strong>「輪郭とパーツで動く量が違う」</strong>から。</p>
+
+<div class="callout info">
+  <p class="callout-title">顔の角度 X の核心</p>
+  <p>頭は球体です。球体が回るとき、<strong>表面にあるもの（目・鼻・口）は
+    大きく動き、輪郭はあまり動きません。</strong></p>
+    <p>だから <code>ワープ_頭</code>（輪郭を含む）と <code>ワープ_顔面</code>（パーツだけ）を
+    <strong>分けて、顔面のほうを大きく動かします</strong>。この差が立体感の正体です。</p>
+</div>
+
+<p>上のデモで「デフォーマを重ねて表示」を入れて X を動かしてください。
+紫（頭全体）より緑（顔面）のほうが大きく動いているのが見えます。</p>
+
+<h3>手順</h3>
+
+<ol class="steps">
+  <li><strong>パラメータを 0 に戻し、階層を確認する</strong>
+    <p><code>回転_頭 → ワープ_頭 → ワープ_顔面 → 各パーツ</code> になっていること。
+    なっていなければ Lesson 04 に戻ります。</p></li>
+
+  <li><strong>角度 X に 3 点キーを打つ</strong>
+    <p>−30 / 0 / 30。</p></li>
+
+  <li><strong>+30 で <code>ワープ_頭</code> を横にずらし、遠い側を少し縮める</strong>
+    <p>輪郭が回っているように見せます。動かしすぎないこと。</p></li>
+
+  <li><strong>同じ +30 で <code>ワープ_顔面</code> をさらに横にずらす</strong>
+    <p>頭よりも大きく。ここで一気に立体的になります。</p></li>
+
+  <li><strong>鼻・耳を個別に調整する</strong>
+    <p>鼻は顔の中心にあるので大きく動きます。奥側の耳は隠れ、手前の耳は見えてきます。</p></li>
+
+  <li><strong>−30 側は左右反転でコピーする</strong>
+    <p>Cubism にはキーフォームを反転して貼り付ける機能があります。
+    左右対称の顔なら、これで半分の手間になります。</p></li>
+</ol>
+
+<div class="callout pitfall">
+  <p class="callout-title">ズレの直し方</p>
+  <p>角度をつけると必ずどこかがズレます。確認の順番はこれです。</p>
+    <ol>
+      <li><strong>顔の中心線</strong>：鼻と口が一直線に並んでいるか（デモのガイド線）</li>
+      <li><strong>目の高さ</strong>：左右の瞳が同じ高さにあるか</li>
+      <li><strong>輪郭からのはみ出し</strong>：目や眉が顔の外に出ていないか</li>
+      <li><strong>髪との隙間</strong>：顔が動いて髪との間に地肌が見えていないか</li>
+    </ol>
+    <p>ズレを直すときは、<strong>その角度のキーだけ</strong>を触ります。
+    0 のキーを触ると全部やり直しになります。</p>
+</div><section class="assignment">
+  <h2>課題 08</h2>
+  <div class="assignment-body">
+<p><strong>この講座の最難関です。</strong>1 日で終わらせようとしないでください。</p>
+    <ul class="checklist">
+    <li><input type="checkbox" /><label><code>ParamAngleZ</code> で首がかしげられる（基準点は首の付け根）</label></li>
+    <li><input type="checkbox" /><label><code>ParamAngleY</code> で自然にうなずける</label></li>
+    <li><input type="checkbox" /><label><code>ParamAngleX</code> で左右を向ける</label></li>
+    <li><input type="checkbox" /><label>X を向いたとき、顔パーツが輪郭より大きく動いている</label></li>
+    <li><input type="checkbox" /><label>X を向いたとき、鼻と口が中心線上に並んでいる</label></li>
+    <li><input type="checkbox" /><label>X を向いたとき、目や眉が輪郭からはみ出していない</label></li>
+    <li><input type="checkbox" /><label>X・Y・Z を同時に動かしても破綻しない</label></li>
+    <li><input type="checkbox" /><label>デモの「ぐるっと」と同じ動きを、自分のモデルで再現した</label></li>
+  </ul>
+  </div>
+</section>
+
+    <div class="lesson-done">
+      <label><input type="checkbox" data-lesson-done /> このレッスンを完了にする</label>
+      <small>進捗はこのブラウザにだけ保存されます。</small>
+    </div>
+
+    <nav class="lesson-nav" aria-label="レッスンの移動">
+      <a class="prev" href="07-eyes-mouth.html"><span class="nav-dir">← 前のレッスン</span>目のパチパチ・眉・口</a><a class="next" href="09-body-breath.html"><span class="nav-dir">次のレッスン →</span>体の角度・呼吸・髪の準備</a>
+    </nav>
+  </main>
+</div>
+
+<footer class="site-footer">
+  <div class="inner">
+    <p><strong>Live2D モデリング講座</strong> — 初心者から、自分の絵をアプリ／ゲームで動かすまで。</p>
+    <p>この教材は Live2D 社とは関係のない独自の学習用資料です。「Live2D」「Cubism」は
+      株式会社 Live2D の商標です。ソフトの仕様・料金・ライセンス条件は変わることがあるため、
+      実際の作業前に必ず
+      <a href="https://docs.live2d.com/en/cubism-editor-manual/top/">公式マニュアル</a>で
+      最新の情報を確認してください。</p>
+    <p><a href="../index.html">トップへ戻る</a> ・
+      <a href="../reference/params.html">標準パラメータ一覧</a> ・
+      <a href="../reference/shortcuts.html">ショートカット早見表</a> ・
+      <a href="../reference/troubleshooting.html">つまずきポイント FAQ</a></p>
+  </div>
+</footer>
+
+<script defer src="../assets/js/lesson.js"></script>
+<script type="module" src="../assets/js/demos/face-angle.js"></script>
+</body>
+</html>

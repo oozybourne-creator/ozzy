@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Lesson 12: Cubism SDK for Web に組み込む — Live2D モデリング講座</title>
+<meta name="description" content="サンプルを動かし、モデルを差し替え、最小コードで動かすまで。ポインタ追従も実装します。" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230f8f96'/%3E%3Ctext x='16' y='23' font-size='15' font-family='sans-serif' font-weight='700' fill='%23fff' text-anchor='middle'%3EL2%3C/text%3E%3C/svg%3E" />
+<link rel="stylesheet" href="../assets/css/lesson.css" />
+</head>
+<body data-lesson-id="12-sdk-web">
+<a class="skip-link" href="#main">本文へスキップ</a>
+
+<header class="site-header">
+  <a class="brand" href="../index.html"><span class="mark">L2</span>Live2D モデリング講座</a>
+  <span class="spacer"></span>
+  <span class="header-progress" data-progress-readout></span>
+  <button class="header-btn" type="button" data-theme-toggle
+          aria-label="テーマを切り替える">☾</button>
+</header>
+
+<div class="layout">
+  <nav class="toc" data-toc aria-label="このページの目次">
+    <h2>目次</h2>
+  </nav>
+
+  <main id="main">
+    <div class="lesson-kicker">
+      <span class="stage-tag">Stage 4 組み込む</span>
+      <span>Lesson 12</span>
+      <span class="time-badge">⏱ 3〜5 時間</span>
+    </div>
+
+    <h1>Cubism SDK for Web に組み込む</h1>
+    <p class="lead">いよいよゴールです。ブラウザで自分のキャラクターを動かします。バージョン差で詰まらないよう、必ずサンプルから始めてください。</p>
+
+    <section class="goals">
+      <h2>このレッスンのゴール</h2>
+      <ul>
+      <li>同梱サンプルを動かせる</li>
+      <li>自分のモデルに差し替えられる</li>
+      <li>setParameterValueById と update の役割が分かる</li>
+      <li>ポインタ追従と平滑化を実装できる</li>
+      </ul>
+    </section>
+
+<h2>全体像</h2>
+
+<p>Web で動かすには 3 つの層が必要です。あなたが書くのは一番上だけです。</p>
+
+<figure>
+  <div class="frame">
+<svg viewBox="0 0 700 280" role="img"
+     aria-label="Cubism SDK for Web の構成">
+  <g font-family="inherit" font-size="11">
+    <rect x="120" y="16" width="460" height="52" rx="9"
+          fill="var(--purple-soft)" stroke="var(--purple)" stroke-width="1.8" />
+    <text x="350" y="38" text-anchor="middle" font-size="12" font-weight="700"
+          fill="var(--purple)">あなたのコード</text>
+    <text x="350" y="57" text-anchor="middle" fill="var(--text-muted)">
+      毎フレーム setParameterValueById() を呼ぶだけ
+    </text>
+
+    <rect x="120" y="80" width="460" height="52" rx="9"
+          fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.8" />
+    <text x="350" y="102" text-anchor="middle" font-size="12" font-weight="700"
+          fill="var(--accent-text)">Cubism SDK Framework（TypeScript）</text>
+    <text x="350" y="121" text-anchor="middle" fill="var(--text-muted)">
+      モデル読み込み・物理演算・モーション・WebGL 描画
+    </text>
+
+    <rect x="120" y="144" width="460" height="52" rx="9"
+          fill="var(--warn-soft)" stroke="var(--warn)" stroke-width="1.8" />
+    <text x="350" y="166" text-anchor="middle" font-size="12" font-weight="700"
+          fill="var(--warn)">Cubism Core（live2dcubismcore.min.js）</text>
+    <text x="350" y="185" text-anchor="middle" fill="var(--text-muted)">
+      .moc3 を解釈する本体。公式から入手・再配布不可
+    </text>
+
+    <rect x="120" y="208" width="460" height="52" rx="9"
+          fill="var(--bg-sunken)" stroke="var(--border-strong)" stroke-width="1.8" />
+    <text x="350" y="230" text-anchor="middle" font-size="12" font-weight="700"
+          fill="var(--text)">&lt;canvas&gt; / WebGL</text>
+    <text x="350" y="249" text-anchor="middle" fill="var(--text-muted)">
+      ブラウザが描画する
+    </text>
+
+    <g stroke="var(--text-faint)" stroke-width="1.6" fill="none" marker-end="url(#ws-a)">
+      <path d="M96 42 L96 234 L114 234" />
+    </g>
+    <text x="70" y="140" font-size="11" fill="var(--text-faint)"
+          transform="rotate(-90 70 140)" text-anchor="middle">上から下へ呼び出す</text>
+
+    <defs>
+      <marker id="ws-a" viewBox="0 0 10 10" refX="9" refY="5"
+              markerWidth="7" markerHeight="7" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="var(--text-faint)" />
+      </marker>
+    </defs>
+  </g>
+</svg>
+  </div>
+  <figcaption>Cubism SDK for Web の構成。下の 2 層は公式から入手する。</figcaption>
+</figure>
+
+<div class="callout warn">
+  <p class="callout-title">⚠ この教材に SDK 本体は含まれていません</p>
+  <p><strong>Cubism Core（<code>live2dcubismcore.min.js</code>）は再配布が認められていません。</strong>
+    公式サイトから自分でダウンロードしてください。</p>
+    <p>また、SDK の利用条件（無償で使える売上規模の上限など）は改定されることがあります。
+    公開・販売する予定があるなら、着手前に公式のライセンス条項を必ず確認してください。</p>
+</div>
+
+<div class="callout info">
+  <p class="callout-title">進め方：サンプル → 差し替え → 自作 の順で</p>
+  <p>SDK はバージョンによってフォルダ構成も API 名も変わります。
+    いきなり自分でコードを書くと、動かない原因が
+    「自分のミス」か「バージョン差」か分からなくなります。</p>
+    <p><strong>①同梱サンプルを動かす → ②モデルだけ差し替える → ③最小コードを書く</strong>
+    の順に進めてください。この順番なら、詰まったときに必ず切り分けられます。</p>
+</div>
+
+<h2>① まず同梱サンプルを動かす</h2>
+
+<ol class="steps">
+  <li><strong>Cubism SDK for Web を公式からダウンロードして展開する</strong></li>
+
+  <li><strong><code>Core/</code> に <code>live2dcubismcore.min.js</code> があるか確認する</strong>
+    <p>配布物に含まれていないことがあります。その場合は公式から個別に取得します。
+    <strong>ここが無いと何をやっても動きません。</strong></p></li>
+
+  <li><strong>依存パッケージを入れて、サンプルを起動する</strong>
+    <span class="code-label">ターミナル（SDK を展開したフォルダで）</span>
+<pre><code class="">npm install
+npm run start        # スクリプト名は package.json を見て合わせる</code></pre>
+    <p>ブラウザで開いて<strong>公式サンプルのキャラクターが動けば成功</strong>です。
+    ここまでで環境の問題はすべて解決しています。</p></li>
+</ol>
+
+<h2>② 自分のモデルに差し替える</h2>
+
+<ol class="steps">
+  <li><strong>書き出したフォルダを、サンプルのリソースフォルダに丸ごと置く</strong>
+    <span class="code-label">配置例</span>
+<pre><code class="">Samples/Resources/
+├─ Haru/            ← 元からあるサンプル
+├─ Hiyori/
+└─ Nagi/            ← ここに自分のモデルを追加
+   ├─ Nagi.moc3
+   ├─ Nagi.model3.json
+   ├─ Nagi.physics3.json
+   └─ Nagi.2048/texture_00.png</code></pre>
+    <p><strong>フォルダ名と <code>.model3.json</code> の名前をそろえる</strong>のが重要です。
+    多くのサンプルは「フォルダ名＝モデル名」を前提にしています。</p></li>
+
+  <li><strong>読み込むモデルの一覧に自分のモデルを足す</strong>
+    <p>サンプルの定義ファイル（<code>lappdefine.ts</code> のような名前）に、
+    モデル名の配列があります。そこに追加します。</p>
+    <span class="code-label">Samples/TypeScript/Demo/src/lappdefine.ts（例）</span>
+<pre><code class="ts">// 読み込むモデルのフォルダ名を並べた配列
+export const ModelDir: string[] = [&#x27;Haru&#x27;, &#x27;Hiyori&#x27;, &#x27;Nagi&#x27;];
+export const ModelDirSize: number = ModelDir.length;</code></pre>
+    <p>ファイル名や変数名は SDK のバージョンで異なります。
+    <code>ModelDir</code> のような名前を検索して探してください。</p></li>
+
+  <li><strong>再起動して、自分のキャラクターが出れば成功</strong>
+    <p>ここまで来たら組み込みは 9 割終わりです。</p></li>
+</ol>
+
+<h2>③ 最小構成を自分で書く</h2>
+
+<p>サンプルは多機能で読みにくいので、骨格だけ取り出すとこうなります。
+<strong>import のパスは必ず同梱サンプルに合わせてください。</strong></p>
+
+<span class="code-label">起動と後片付け</span>
+<pre><code class="ts">// Core（live2dcubismcore.min.js）は &lt;script&gt; で先に読み込んでおく。
+// Framework の import パスは SDK 同梱のサンプルからコピーすること。
+
+// 1. フレームワークを起動する（アプリで一度だけ）
+CubismFramework.startUp();
+CubismFramework.initialize();
+
+// 2. .moc3 を読み込んでモデルを作る
+const mocBuffer = await (await fetch(&#x27;Resources/Nagi/Nagi.moc3&#x27;)).arrayBuffer();
+const moc = CubismMoc.create(mocBuffer);
+const model = moc.createModel();
+
+// 3. 終了時は必ず後始末する（メモリリーク防止）
+// model.release(); moc.release(); CubismFramework.dispose();</code></pre>
+
+<p>あとは<strong>毎フレーム同じことを繰り返すだけ</strong>です。
+ここが「アプリから Live2D を動かす」の本体です。</p>
+
+<span class="code-label">毎フレームの処理</span>
+<pre><code class="ts">function tick(): void {
+  // ① パラメータに値を書き込む
+  model.setParameterValueById(&#x27;ParamAngleX&#x27;, angleX);   // -30 〜 30
+  model.setParameterValueById(&#x27;ParamAngleY&#x27;, angleY);
+  model.setParameterValueById(&#x27;ParamEyeBallX&#x27;, eyeX);   // -1 〜 1
+  model.setParameterValueById(&#x27;ParamMouthOpenY&#x27;, mouth); // 0 〜 1
+
+  // ② 物理演算・まばたき・呼吸などを進める（使う場合）
+  //    physics.evaluate(model, deltaTime);
+  //    eyeBlink.updateParameters(model, deltaTime);
+
+  // ③ 書き込んだ値を頂点に反映する
+  model.update();
+
+  // ④ 描画する
+  renderer.setMvpMatrix(projectionMatrix);
+  renderer.drawModel();
+
+  requestAnimationFrame(tick);
+}</code></pre>
+
+<div class="callout info">
+  <p class="callout-title">覚えることは実質 2 つだけ</p>
+  <p><code>setParameterValueById(ID, 値)</code> で値を入れて、
+    <code>update()</code> で反映する。<strong>これだけ</strong>です。</p>
+    <p>だから Lesson 05 で「標準パラメータ ID に合わせろ」と言ったのです。
+    ID が合っていれば、コードは 4 行で済みます。</p>
+</div>
+
+<h2>マウス追従を作る</h2>
+
+<p>トップページのデモと同じ動きです。値を作って渡すだけなので、リグができていれば簡単です。</p>
+
+<span class="code-label">ポインタの位置を角度に変換する</span>
+<pre><code class="ts">let targetX = 0;
+let targetY = 0;
+
+canvas.addEventListener(&#x27;pointermove&#x27;, (e) =&gt; {
+  const rect = canvas.getBoundingClientRect();
+  // キャンバス内の位置を -1 〜 1 に正規化する
+  targetX = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+  targetY = ((e.clientY - rect.top) / rect.height) * 2 - 1;
+});
+
+// tick() の中で
+// いきなり目標値にせず、少しずつ近づけると人間らしい動きになる
+angleX += (targetX * 30 - angleX) * 0.15;
+angleY += (-targetY * 30 - angleY) * 0.15;</code></pre>
+
+<p><strong>いきなり目標値を入れないこと。</strong>少しずつ近づけると、
+首がなめらかに動きます。この平滑化はトラッキング連携でも同じです。</p>
+
+<section class="assignment">
+  <h2>課題 12</h2>
+  <div class="assignment-body">
+<p>ブラウザで自分のモデルを動かします。</p>
+    <ul class="checklist">
+    <li><input type="checkbox" /><label>Cubism SDK for Web をダウンロードして展開した</label></li>
+    <li><input type="checkbox" /><label><code>live2dcubismcore.min.js</code> が所定の場所にあることを確認した</label></li>
+    <li><input type="checkbox" /><label>同梱サンプルが動いた</label></li>
+    <li><input type="checkbox" /><label>自分のモデルのフォルダをリソースに置いた</label></li>
+    <li><input type="checkbox" /><label>モデル一覧に自分のモデルを追加し、表示された</label></li>
+    <li><input type="checkbox" /><label>コードから <code>ParamAngleX</code> に値を書き込んで顔が動いた</label></li>
+    <li><input type="checkbox" /><label>ポインタ追従を実装した</label></li>
+    <li><input type="checkbox" /><label>平滑化を入れて、なめらかに動くようにした</label></li>
+    <li><input type="checkbox" /><label>公式のライセンス条項を読んだ</label></li>
+  </ul>
+  </div>
+</section>
+
+    <div class="lesson-done">
+      <label><input type="checkbox" data-lesson-done /> このレッスンを完了にする</label>
+      <small>進捗はこのブラウザにだけ保存されます。</small>
+    </div>
+
+    <nav class="lesson-nav" aria-label="レッスンの移動">
+      <a class="prev" href="11-export-moc3.html"><span class="nav-dir">← 前のレッスン</span>moc3 の書き出しとファイル構成</a><a class="next" href="13-sdk-unity.html"><span class="nav-dir">次のレッスン →</span>Cubism SDK for Unity に組み込む</a>
+    </nav>
+  </main>
+</div>
+
+<footer class="site-footer">
+  <div class="inner">
+    <p><strong>Live2D モデリング講座</strong> — 初心者から、自分の絵をアプリ／ゲームで動かすまで。</p>
+    <p>この教材は Live2D 社とは関係のない独自の学習用資料です。「Live2D」「Cubism」は
+      株式会社 Live2D の商標です。ソフトの仕様・料金・ライセンス条件は変わることがあるため、
+      実際の作業前に必ず
+      <a href="https://docs.live2d.com/en/cubism-editor-manual/top/">公式マニュアル</a>で
+      最新の情報を確認してください。</p>
+    <p><a href="../index.html">トップへ戻る</a> ・
+      <a href="../reference/params.html">標準パラメータ一覧</a> ・
+      <a href="../reference/shortcuts.html">ショートカット早見表</a> ・
+      <a href="../reference/troubleshooting.html">つまずきポイント FAQ</a></p>
+  </div>
+</footer>
+
+<script defer src="../assets/js/lesson.js"></script>
+
+</body>
+</html>

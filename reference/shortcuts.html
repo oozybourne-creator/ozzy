@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>ショートカット早見表 — Live2D モデリング講座</title>
+<meta name="description" content="Cubism Editor の操作で、覚えておくと作業が速くなるものの一覧。" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230f8f96'/%3E%3Ctext x='16' y='23' font-size='15' font-family='sans-serif' font-weight='700' fill='%23fff' text-anchor='middle'%3EL2%3C/text%3E%3C/svg%3E" />
+<link rel="stylesheet" href="../assets/css/lesson.css" />
+</head>
+<body>
+<a class="skip-link" href="#main">本文へスキップ</a>
+
+<header class="site-header">
+  <a class="brand" href="../index.html"><span class="mark">L2</span>Live2D モデリング講座</a>
+  <span class="spacer"></span>
+  <span class="header-progress" data-progress-readout></span>
+  <button class="header-btn" type="button" data-theme-toggle
+          aria-label="テーマを切り替える">☾</button>
+</header>
+
+<div class="layout">
+  <nav class="toc" data-toc aria-label="このページの目次"><h2>目次</h2></nav>
+  <main id="main">
+    <div class="lesson-kicker"><span class="stage-tag">リファレンス</span></div>
+    <h1>ショートカット早見表</h1>
+    <p class="lead">全部覚える必要はありません。上から順に、使う頻度の高いものを並べてあります。
+      まずは「表示」の 3 つだけ手に馴染ませてください。</p>
+
+    <div class="callout warn">
+  <p class="callout-title">⚠ 実際のキー割り当ては環境設定で確認を</p>
+  <p>ショートカットは Cubism Editor のバージョン・OS・キー設定によって異なる場合があります。Editor の環境設定にあるショートカット一覧が正確です。ここに挙げたのは、一般的な操作と使いどころの整理です。</p>
+</div>
+
+    <h2>表示（いちばん使う）</h2>
+
+    <div class="table-scroll">
+  <table class="">
+    <thead><tr><th>操作</th><th>キー</th><th>使う場面</th></tr></thead>
+    <tbody>
+      <tr><td>拡大・縮小</td><td><kbd>Ctrl + ホイール</kbd><br /><small>Mac: <kbd>⌘ + ホイール</kbd></small></td><td>メッシュの頂点を触るときは常に拡大している</td></tr>
+      <tr><td>表示の移動</td><td><kbd>Space</kbd> + ドラッグ</td><td>拡大したまま別の場所を見る</td></tr>
+      <tr><td>全体を表示</td><td>ビューのフィット操作</td><td>迷子になったとき</td></tr>
+    </tbody>
+  </table>
+</div>
+
+    <h2>編集</h2>
+
+    <div class="table-scroll">
+  <table class="">
+    <thead><tr><th>操作</th><th>キー</th><th>使う場面</th></tr></thead>
+    <tbody>
+      <tr><td>元に戻す</td><td><kbd>Ctrl + Z</kbd><br /><small>Mac: <kbd>⌘ + Z</kbd></small></td><td>試行錯誤中に何度でも</td></tr>
+      <tr><td>やり直し</td><td><kbd>Ctrl + Shift + Z</kbd><br /><small>Mac: <kbd>⌘ + Shift + Z</kbd></small></td><td>戻しすぎたとき</td></tr>
+      <tr><td>保存</td><td><kbd>Ctrl + S</kbd><br /><small>Mac: <kbd>⌘ + S</kbd></small></td><td>こまめに。落ちることはある</td></tr>
+      <tr><td>コピー / 貼り付け</td><td><kbd>Ctrl + C / V</kbd><br /><small>Mac: <kbd>⌘ + C / V</kbd></small></td><td>キーフォームの複製に</td></tr>
+      <tr><td>選択解除</td><td><kbd>Esc</kbd></td><td>選択が残って操作できないとき</td></tr>
+    </tbody>
+  </table>
+</div>
+
+    <h2>モデリング作業</h2>
+
+    <div class="table-scroll">
+  <table class="">
+    <thead><tr><th>やりたいこと</th><th>どこを見るか</th><th>ひとこと</th></tr></thead>
+    <tbody>
+      <tr><td>メッシュの自動生成</td><td>ツールバーのメッシュ編集</td><td>まず自動、破綻する場所だけ手で直す</td></tr>
+      <tr><td>デフォーマの作成</td><td>ツールバーのデフォーマ作成</td><td>選択したものを中に入れた状態で作られる</td></tr>
+      <tr><td>キーフォームの追加</td><td>パラメータパレット</td><td>値を変える前にキーを打つ</td></tr>
+      <tr><td>キーフォームの反転コピー</td><td>パラメータパレットの右クリック</td><td>左右対称の顔なら手間が半分になる</td></tr>
+      <tr><td>パラメータを既定値に戻す</td><td>パラメータパレットの初期化</td><td><strong>基本の形を編集する前に必ず</strong></td></tr>
+      <tr><td>クリッピングの設定</td><td>インスペクタ</td><td>切り抜かれる側に、切り抜く側の ID を入れる</td></tr>
+    </tbody>
+  </table>
+</div>
+
+    <h2>覚えておくと事故が減る習慣</h2>
+
+    <ul>
+      <li><strong>編集の前にパラメータを既定値へ。</strong>
+        これだけで原因不明の崩れがほぼなくなります。</li>
+      <li><strong>デフォーマを動かす。メッシュを直接動かさない。</strong>
+        メッシュを直接触ると、基本の形そのものが変わってしまいます。</li>
+      <li><strong>名前をつけてから作業する。</strong>
+        <code>Deformer7</code> のままだと、3 日後に必ず後悔します。</li>
+      <li><strong>大きな変更の前に別名保存。</strong>
+        メッシュの割り直しは戻せないことがあります。</li>
+    </ul>
+
+    <p><a href="../lessons/01-ui.html">← Lesson 01 画面の見方 に戻る</a></p>
+
+  </main>
+</div>
+
+<footer class="site-footer">
+  <div class="inner">
+    <p><strong>Live2D モデリング講座</strong> — 初心者から、自分の絵をアプリ／ゲームで動かすまで。</p>
+    <p>この教材は Live2D 社とは関係のない独自の学習用資料です。「Live2D」「Cubism」は
+      株式会社 Live2D の商標です。ソフトの仕様・料金・ライセンス条件は変わることがあるため、
+      実際の作業前に必ず
+      <a href="https://docs.live2d.com/en/cubism-editor-manual/top/">公式マニュアル</a>で
+      最新の情報を確認してください。</p>
+  </div>
+</footer>
+
+<script defer src="../assets/js/lesson.js"></script>
+
+</body>
+</html>

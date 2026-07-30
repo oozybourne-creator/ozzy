@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Lesson 04: デフォーマ 2 種と親子関係 — Live2D モデリング講座</title>
+<meta name="description" content="ワープデフォーマと回転デフォーマの使い分け、そして階層構造の組み方を学びます。" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230f8f96'/%3E%3Ctext x='16' y='23' font-size='15' font-family='sans-serif' font-weight='700' fill='%23fff' text-anchor='middle'%3EL2%3C/text%3E%3C/svg%3E" />
+<link rel="stylesheet" href="../assets/css/lesson.css" />
+</head>
+<body data-lesson-id="04-deformer">
+<a class="skip-link" href="#main">本文へスキップ</a>
+
+<header class="site-header">
+  <a class="brand" href="../index.html"><span class="mark">L2</span>Live2D モデリング講座</a>
+  <span class="spacer"></span>
+  <span class="header-progress" data-progress-readout></span>
+  <button class="header-btn" type="button" data-theme-toggle
+          aria-label="テーマを切り替える">☾</button>
+</header>
+
+<div class="layout">
+  <nav class="toc" data-toc aria-label="このページの目次">
+    <h2>目次</h2>
+  </nav>
+
+  <main id="main">
+    <div class="lesson-kicker">
+      <span class="stage-tag">Stage 1 図形で覚える</span>
+      <span>Lesson 04</span>
+      <span class="time-badge">⏱ 50 分</span>
+    </div>
+
+    <h1>デフォーマ 2 種と親子関係</h1>
+    <p class="lead">Live2D の構造そのものです。ここの設計がうまいと後がすべて楽になり、下手だと顔の角度で必ず行き詰まります。</p>
+
+    <section class="goals">
+      <h2>このレッスンのゴール</h2>
+      <ul>
+      <li>2 種類のデフォーマを使い分けられる</li>
+      <li>親を動かすと子がまとめて運ばれることを説明できる</li>
+      <li>実用的な階層（体→頭→顔面→パーツ）を組める</li>
+      <li>ベジェ分割数と変換分割数の違いが分かる</li>
+      </ul>
+    </section>
+
+<h2>デフォーマは 2 種類だけ</h2>
+
+<p>Live2D の変形の仕組みは、たった 2 つのデフォーマでできています。</p>
+
+<div class="table-scroll">
+  <table class="">
+    <thead><tr><th>種類</th><th>できること</th><th>主な用途</th></tr></thead>
+    <tbody>
+      <tr><td><strong>ワープデフォーマ</strong></td><td>格子（制御点）を動かして自由に歪ませる</td><td>顔の角度、目の開閉、口の形、髪の揺れ — ほぼすべて</td></tr>
+      <tr><td><strong>回転デフォーマ</strong></td><td>基準点を中心に回す・拡大縮小する・移動する</td><td>首をかしげる、腕を振る、体を傾ける</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<p>「自由に歪ませたい」ときはワープ、
+「まわしたいだけ」のときは回転。判断はこれだけです。</p>
+
+<div class="demo" data-demo="deformer">
+  <div class="demo-head">
+    <p class="demo-title">デフォーマを直接いじってみる</p>
+    <span class="demo-hint">紫の制御点をドラッグしてください</span>
+  </div>
+  <div class="demo-body">
+    <div class="demo-stage" data-stage></div>
+    <div class="demo-side" data-side></div>
+  </div>
+  <p class="demo-note" data-note></p>
+</div>
+
+<h2>親子関係が Live2D の背骨</h2>
+
+<p>デフォーマは<strong>入れ子にできます</strong>。そして、
+<strong>外側のデフォーマを動かすと、中身がまるごと運ばれます。</strong></p>
+
+<p>上のデモで「外側（親）」を選び、制御点を動かしてみてください。
+内側の格子ごと動くのが分かるはずです。この性質のおかげで、
+「首をかしげる」は回転デフォーマ 1 つで済み、目や口を個別に回さずに済みます。</p>
+
+<figure>
+  <div class="frame">
+<svg viewBox="0 0 700 300" role="img"
+     aria-label="デフォーマの親子関係の考え方">
+  <g font-family="inherit" font-size="12">
+    <text x="16" y="20" font-size="12" font-weight="700" fill="var(--text-muted)">
+      外側ほど「大きなまとまり」。内側ほど「細かいパーツ」。
+    </text>
+
+    <rect x="20" y="34" width="470" height="248" rx="10"
+          fill="none" stroke="var(--warn)" stroke-width="2" />
+    <text x="30" y="52" fill="var(--warn)" font-weight="700">◷ 回転_体（体ごと傾ける）</text>
+
+    <rect x="38" y="62" width="434" height="208" rx="9"
+          fill="none" stroke="var(--purple)" stroke-width="2" />
+    <text x="48" y="80" fill="var(--purple)" font-weight="700">▭ ワープ_体（呼吸・体の角度）</text>
+
+    <rect x="56" y="90" width="398" height="168" rx="8"
+          fill="none" stroke="var(--warn)" stroke-width="2" stroke-dasharray="5 3" />
+    <text x="66" y="108" fill="var(--warn)" font-weight="700">◷ 回転_頭（首をかしげる Z）</text>
+
+    <rect x="74" y="118" width="362" height="128" rx="7"
+          fill="none" stroke="var(--purple)" stroke-width="2" stroke-dasharray="5 3" />
+    <text x="84" y="136" fill="var(--purple)" font-weight="700">▭ ワープ_頭（角度 X / Y）</text>
+
+    <rect x="92" y="146" width="326" height="88" rx="6"
+          fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.5" />
+    <text x="102" y="164" fill="var(--accent-text)" font-weight="700">
+      ▭ ワープ_顔面（パーツを大きく動かす）
+    </text>
+    <g fill="var(--accent-text)" font-size="11">
+      <text x="112" y="184">▭ ワープ_目_左 → △ 白目・瞳・まつ毛</text>
+      <text x="112" y="202">▭ ワープ_口　　→ △ 口</text>
+      <text x="112" y="220">▭ ワープ_眉_左 → △ 眉</text>
+    </g>
+
+    <g font-size="11" fill="var(--text-muted)">
+      <text x="512" y="60">外側を動かすと</text>
+      <text x="512" y="78">中身がまとめて運ばれる。</text>
+      <text x="512" y="110">だから「首をかしげる」は</text>
+      <text x="512" y="128">回転_頭 ひとつで済み、</text>
+      <text x="512" y="146">目や口を個別に</text>
+      <text x="512" y="164">回す必要がない。</text>
+      <text x="512" y="200" fill="var(--danger)">逆に階層を間違えると、</text>
+      <text x="512" y="218" fill="var(--danger)">顔だけ置いていかれる。</text>
+    </g>
+  </g>
+</svg>
+  </div>
+  <figcaption>実用的なモデルの階層構造の例。外側ほど大きなまとまり、内側ほど細かいパーツになる。</figcaption>
+</figure>
+
+<h3>階層の作り方の指針</h3>
+
+<ul>
+  <li><strong>体 → 頭 → 顔面 → 各パーツ</strong>の順に内側へ。迷ったらこの順番。</li>
+  <li>回転デフォーマは<strong>「関節」の位置</strong>に置く。首なら首の付け根、腕なら肩。</li>
+  <li>顔のパーツ（目・眉・鼻・口）は<strong>ひとつの「顔面」ワープでまとめる</strong>。
+    顔の角度をつけるとき、これがあるかないかで作業量が段違いになります。</li>
+  <li>揺れもの（髪・リボン）は<strong>頭の中だが顔面の外</strong>。
+    顔の角度で歪んでほしくないためです。</li>
+</ul>
+
+<h2>ベジェ分割数と変換分割数</h2>
+
+<p>ワープデフォーマのインスペクタには 2 つの分割数があります。混同しやすいので整理します。</p>
+
+<div class="table-scroll">
+  <table class="">
+    <thead><tr><th>設定</th><th>意味</th><th>増やすと</th></tr></thead>
+    <tbody>
+      <tr><td><strong>ベジェ分割数</strong></td><td>つかんで動かせる制御点の数</td><td>細かく歪ませられるが、編集の手間が増える</td></tr>
+      <tr><td><strong>変換分割数</strong></td><td>変形計算の細かさ（見た目のなめらかさ）</td><td>なめらかになるが、負荷が上がる</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<p>基本は<strong>ベジェ分割数は小さく（2×2 など）、変換分割数はやや大きく</strong>。
+制御点が多いと、かえって思い通りの形が作りにくくなります。</p>
+
+<div class="callout tip">
+  <p class="callout-title">名前を必ずつける</p>
+  <p><code>Deformer4</code> のままにすると、3 日後の自分が必ず後悔します。
+    <code>ワープ_目_左</code>、<code>回転_頭</code> のように、
+    <strong>「種類＋部位＋左右」</strong>で統一しておくと、
+    パラメータを設定する段階で圧倒的に楽になります。</p>
+</div><section class="assignment">
+  <h2>課題 04</h2>
+  <div class="assignment-body">
+<p>図形モデルに、実用的な階層を組んでみます。</p>
+    <ul class="checklist">
+    <li><input type="checkbox" /><label>顔のパーツ（目・口）をまとめる「ワープ_顔面」を作った</label></li>
+    <li><input type="checkbox" /><label>それを包む「ワープ_頭」を作った</label></li>
+    <li><input type="checkbox" /><label>さらに包む「回転_頭」を作り、基準点を首の位置に置いた</label></li>
+    <li><input type="checkbox" /><label>デフォーマパレットで、4 段の入れ子になっているのを確認した</label></li>
+    <li><input type="checkbox" /><label>すべてのデフォーマに分かる名前をつけた</label></li>
+    <li><input type="checkbox" /><label>外側の回転デフォーマを回すと、目も口もまとめて動くことを確認した</label></li>
+  </ul>
+  </div>
+</section>
+
+    <div class="lesson-done">
+      <label><input type="checkbox" data-lesson-done /> このレッスンを完了にする</label>
+      <small>進捗はこのブラウザにだけ保存されます。</small>
+    </div>
+
+    <nav class="lesson-nav" aria-label="レッスンの移動">
+      <a class="prev" href="03-mesh.html"><span class="nav-dir">← 前のレッスン</span>メッシュの正体と割り方</a><a class="next" href="05-parameter.html"><span class="nav-dir">次のレッスン →</span>パラメータとキーフォーム</a>
+    </nav>
+  </main>
+</div>
+
+<footer class="site-footer">
+  <div class="inner">
+    <p><strong>Live2D モデリング講座</strong> — 初心者から、自分の絵をアプリ／ゲームで動かすまで。</p>
+    <p>この教材は Live2D 社とは関係のない独自の学習用資料です。「Live2D」「Cubism」は
+      株式会社 Live2D の商標です。ソフトの仕様・料金・ライセンス条件は変わることがあるため、
+      実際の作業前に必ず
+      <a href="https://docs.live2d.com/en/cubism-editor-manual/top/">公式マニュアル</a>で
+      最新の情報を確認してください。</p>
+    <p><a href="../index.html">トップへ戻る</a> ・
+      <a href="../reference/params.html">標準パラメータ一覧</a> ・
+      <a href="../reference/shortcuts.html">ショートカット早見表</a> ・
+      <a href="../reference/troubleshooting.html">つまずきポイント FAQ</a></p>
+  </div>
+</footer>
+
+<script defer src="../assets/js/lesson.js"></script>
+<script type="module" src="../assets/js/demos/deformer.js"></script>
+</body>
+</html>

@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Lesson 05: パラメータとキーフォーム — Live2D モデリング講座</title>
+<meta name="description" content="Live2D の心臓部。3 点キーの原則と、標準パラメータに合わせる理由を学びます。" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230f8f96'/%3E%3Ctext x='16' y='23' font-size='15' font-family='sans-serif' font-weight='700' fill='%23fff' text-anchor='middle'%3EL2%3C/text%3E%3C/svg%3E" />
+<link rel="stylesheet" href="../assets/css/lesson.css" />
+</head>
+<body data-lesson-id="05-parameter">
+<a class="skip-link" href="#main">本文へスキップ</a>
+
+<header class="site-header">
+  <a class="brand" href="../index.html"><span class="mark">L2</span>Live2D モデリング講座</a>
+  <span class="spacer"></span>
+  <span class="header-progress" data-progress-readout></span>
+  <button class="header-btn" type="button" data-theme-toggle
+          aria-label="テーマを切り替える">☾</button>
+</header>
+
+<div class="layout">
+  <nav class="toc" data-toc aria-label="このページの目次">
+    <h2>目次</h2>
+  </nav>
+
+  <main id="main">
+    <div class="lesson-kicker">
+      <span class="stage-tag">Stage 1 図形で覚える</span>
+      <span>Lesson 05</span>
+      <span class="time-badge">⏱ 50 分</span>
+    </div>
+
+    <h1>パラメータとキーフォーム</h1>
+    <p class="lead">ここが Live2D の心臓部です。「値を決めて、その値のときの形を作る」— この繰り返しがモデリングのすべてです。</p>
+
+    <section class="goals">
+      <h2>このレッスンのゴール</h2>
+      <ul>
+      <li>パラメータとキーフォームの関係を説明できる</li>
+      <li>3 点キーが必要な理由を、潰れる例で説明できる</li>
+      <li>編集前にパラメータを既定値へ戻す習慣がついた</li>
+      <li>標準パラメータ ID に合わせる理由が分かる</li>
+      </ul>
+    </section>
+
+<h2>パラメータとキーフォームの関係</h2>
+
+<p>ここが Live2D の心臓部です。ひとことで言うと、こうなります。</p>
+
+<div class="callout info">
+  <p class="callout-title">Live2D の基本サイクル</p>
+  <p><strong>パラメータ</strong>は「つまみ」、<strong>キーフォーム</strong>は
+    「そのつまみがある値のときの形」。つまみを動かすと、
+    Live2D は<strong>近くのキーフォームの間を自動で補間します</strong>。</p>
+</div>
+
+<p>つまり作業は「値を決める → その値のときの形を作る」の繰り返しであり、
+その間の動きは Live2D が勝手に作ってくれます。
+アニメーションのように 1 コマずつ作る必要はありません。</p>
+
+<h2>3 点キーの原則</h2>
+
+<p>初心者が最初に必ず引っかかるのが、キーを 2 点しか打たない問題です。</p>
+
+<div class="demo" data-demo="keyform">
+  <div class="demo-head">
+    <p class="demo-title">キー 2 点と 3 点を比べる</p>
+    <span class="demo-hint">「キー 2 点」に切り替えて、スライダーを 0 に戻してみてください</span>
+  </div>
+  <div class="demo-body">
+    <div class="demo-stage" data-stage></div>
+    <div class="demo-side" data-side></div>
+  </div>
+  <p class="demo-note" data-note></p>
+</div>
+
+<p>「キー 2 点」に切り替えてスライダーを 0 にすると、顔が横に潰れます。
+−30 の形と +30 の形の<strong>ちょうど平均</strong>が取られるだけで、
+「正面の形」がどこにも定義されていないからです。</p>
+
+<figure>
+  <div class="frame">
+<svg viewBox="0 0 700 210" role="img"
+     aria-label="2 点キーと 3 点キーの違い">
+  <g font-family="inherit">
+    <text x="16" y="20" font-size="12" font-weight="700" fill="var(--danger)">
+      ✗ キー 2 点だけ
+    </text>
+    <line x1="40" y1="66" x2="300" y2="66" stroke="var(--border-strong)" stroke-width="2" />
+    <g fill="var(--danger)">
+      <path d="M40 60 l6 6 l-6 6 l-6 -6 z" />
+      <path d="M300 60 l6 6 l-6 6 l-6 -6 z" />
+    </g>
+    <text x="40" y="90" font-size="11" text-anchor="middle" fill="var(--text-muted)">-30</text>
+    <text x="300" y="90" font-size="11" text-anchor="middle" fill="var(--text-muted)">30</text>
+    <text x="170" y="90" font-size="11" text-anchor="middle" fill="var(--danger)">0（定義なし）</text>
+    <g transform="translate(40,105)">
+      <ellipse cx="0" cy="40" rx="26" ry="34" fill="var(--accent-soft)" stroke="var(--accent)" />
+      <circle cx="-8" cy="34" r="4" fill="var(--text)" />
+      <circle cx="8" cy="34" r="4" fill="var(--text)" />
+    </g>
+    <g transform="translate(170,105)">
+      <ellipse cx="0" cy="40" rx="17" ry="34" fill="var(--danger-soft)"
+               stroke="var(--danger)" stroke-width="1.6" />
+      <circle cx="-5" cy="34" r="3" fill="var(--text)" />
+      <circle cx="5" cy="34" r="3" fill="var(--text)" />
+      <text x="0" y="94" font-size="11" text-anchor="middle" fill="var(--danger)">
+        平均されて潰れる
+      </text>
+    </g>
+    <g transform="translate(300,105)">
+      <ellipse cx="0" cy="40" rx="26" ry="34" fill="var(--accent-soft)" stroke="var(--accent)" />
+      <circle cx="-8" cy="34" r="4" fill="var(--text)" />
+      <circle cx="8" cy="34" r="4" fill="var(--text)" />
+    </g>
+
+    <line x1="360" y1="14" x2="360" y2="200" stroke="var(--border)" stroke-dasharray="4 4" />
+
+    <text x="392" y="20" font-size="12" font-weight="700" fill="var(--ok)">
+      ✓ キー 3 点
+    </text>
+    <line x1="416" y1="66" x2="664" y2="66" stroke="var(--border-strong)" stroke-width="2" />
+    <g fill="var(--ok)">
+      <path d="M416 60 l6 6 l-6 6 l-6 -6 z" />
+      <path d="M540 60 l6 6 l-6 6 l-6 -6 z" />
+      <path d="M664 60 l6 6 l-6 6 l-6 -6 z" />
+    </g>
+    <text x="416" y="90" font-size="11" text-anchor="middle" fill="var(--text-muted)">-30</text>
+    <text x="540" y="90" font-size="11" text-anchor="middle" fill="var(--ok)">0</text>
+    <text x="664" y="90" font-size="11" text-anchor="middle" fill="var(--text-muted)">30</text>
+    <g transform="translate(416,105)">
+      <ellipse cx="0" cy="40" rx="26" ry="34" fill="var(--accent-soft)" stroke="var(--accent)" />
+      <circle cx="-8" cy="34" r="4" fill="var(--text)" />
+      <circle cx="8" cy="34" r="4" fill="var(--text)" />
+    </g>
+    <g transform="translate(540,105)">
+      <ellipse cx="0" cy="40" rx="26" ry="34" fill="var(--ok-soft)"
+               stroke="var(--ok)" stroke-width="1.6" />
+      <circle cx="-8" cy="34" r="4" fill="var(--text)" />
+      <circle cx="8" cy="34" r="4" fill="var(--text)" />
+      <text x="0" y="94" font-size="11" text-anchor="middle" fill="var(--ok)">
+        正面の形を明示
+      </text>
+    </g>
+    <g transform="translate(664,105)">
+      <ellipse cx="0" cy="40" rx="26" ry="34" fill="var(--accent-soft)" stroke="var(--accent)" />
+      <circle cx="-8" cy="34" r="4" fill="var(--text)" />
+      <circle cx="8" cy="34" r="4" fill="var(--text)" />
+    </g>
+  </g>
+</svg>
+  </div>
+  <figcaption>左右に振る動きには、必ず「正面」のキーが要る。両端だけでは中間が保証されない。</figcaption>
+</figure>
+
+<p>だから鉄則はこうなります。</p>
+
+<ul>
+  <li><strong>−方向・0・＋方向の 3 点</strong>を基本にする（角度 X / Y / Z、体の角度、視線）</li>
+  <li>片方向にしか動かないもの（目の開閉、口の開閉）は<strong>2 点でよい</strong></li>
+  <li>それでも中間が気に入らなければ、<strong>あとから中間にキーを足す</strong></li>
+</ul>
+
+<h2>作業前に必ずやること</h2>
+
+<div class="callout pitfall">
+  <p class="callout-title">パラメータを既定値に戻してから編集する</p>
+  <p>Live2D で最も多い事故を、もう一度書きます。</p>
+    <p>角度 X が 30 のまま絵の位置を直すと、直っているのは
+    <strong>「角度 X が 30 のときの形」だけ</strong>です。正面に戻すと直っていません。</p>
+    <p>基本の形を触るときは、必ず<strong>すべてのパラメータを既定値（多くは 0）に戻して</strong>から。
+    これを習慣にするだけで、原因不明の崩れがほぼなくなります。</p>
+</div>
+
+<h2>標準パラメータを使う</h2>
+
+<p>パラメータの ID は自由に決められますが、
+<strong>アプリやゲームで動かすつもりなら、標準の ID に合わせるべき</strong>です。</p>
+
+<p>SDK やトラッキングソフトは <code>ParamAngleX</code>、<code>ParamEyeLOpen</code>
+といった決まった名前を探しに来ます。名前が違うと、リグは正しくても何も動きません。</p>
+
+<div class="table-scroll">
+  <table class="">
+    <thead><tr><th>よく使う ID</th><th>意味</th><th>だいたいの範囲</th></tr></thead>
+    <tbody>
+      <tr><td><code>ParamAngleX</code> / <code>Y</code> / <code>Z</code></td><td>顔の角度（左右・上下・かしげ）</td><td>-30 〜 30</td></tr>
+      <tr><td><code>ParamEyeLOpen</code> / <code>ParamEyeROpen</code></td><td>目の開閉（左 / 右）</td><td>0 〜 1</td></tr>
+      <tr><td><code>ParamEyeBallX</code> / <code>Y</code></td><td>視線</td><td>-1 〜 1</td></tr>
+      <tr><td><code>ParamMouthOpenY</code></td><td>口の開閉</td><td>0 〜 1</td></tr>
+      <tr><td><code>ParamMouthForm</code></td><td>口の形（への字↔笑い）</td><td>-1 〜 1</td></tr>
+      <tr><td><code>ParamBodyAngleX</code> / <code>Y</code> / <code>Z</code></td><td>体の角度</td><td>-10 〜 10</td></tr>
+      <tr><td><code>ParamBreath</code></td><td>呼吸</td><td>0 〜 1</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<p>より詳しい一覧は<a href="../reference/params.html">標準パラメータ一覧</a>にまとめてあります。</p>
+
+<div class="callout warn">
+  <p class="callout-title">⚠ 正確な一覧は公式で確認を</p>
+  <p>上の表と参照ページは、この教材の著者が整理したものです。
+    標準パラメータの正式な一覧・既定値・範囲は
+    <a href="https://docs.live2d.com/en/cubism-editor-manual/top/">公式マニュアル</a>を
+    確認してください。特に組み込み（Lesson 12・13）まで進むなら、
+    ここが食い違うと動かない原因になります。</p>
+</div><section class="assignment">
+  <h2>課題 05</h2>
+  <div class="assignment-body">
+<p>図形モデルで、キーの打ち方を体に入れます。</p>
+    <ul class="checklist">
+    <li><input type="checkbox" /><label>角度 Z に 3 点キー（-30 / 0 / 30）を打った</label></li>
+    <li><input type="checkbox" /><label>パラメータ名を <code>ParamAngleZ</code> に合わせた</label></li>
+    <li><input type="checkbox" /><label>わざとキーを 2 点だけにして、中間が潰れるのを確認した</label></li>
+    <li><input type="checkbox" /><label>3 点に戻して直った</label></li>
+    <li><input type="checkbox" /><label>口の開閉（<code>ParamMouthOpenY</code>）を 2 点キーで作った</label></li>
+    <li><input type="checkbox" /><label>編集前にパラメータを既定値へ戻す手順を 3 回やった</label></li>
+  </ul>
+  </div>
+</section>
+
+    <div class="lesson-done">
+      <label><input type="checkbox" data-lesson-done /> このレッスンを完了にする</label>
+      <small>進捗はこのブラウザにだけ保存されます。</small>
+    </div>
+
+    <nav class="lesson-nav" aria-label="レッスンの移動">
+      <a class="prev" href="04-deformer.html"><span class="nav-dir">← 前のレッスン</span>デフォーマ 2 種と親子関係</a><a class="next" href="06-psd.html"><span class="nav-dir">次のレッスン →</span>作画とレイヤー分けの設計</a>
+    </nav>
+  </main>
+</div>
+
+<footer class="site-footer">
+  <div class="inner">
+    <p><strong>Live2D モデリング講座</strong> — 初心者から、自分の絵をアプリ／ゲームで動かすまで。</p>
+    <p>この教材は Live2D 社とは関係のない独自の学習用資料です。「Live2D」「Cubism」は
+      株式会社 Live2D の商標です。ソフトの仕様・料金・ライセンス条件は変わることがあるため、
+      実際の作業前に必ず
+      <a href="https://docs.live2d.com/en/cubism-editor-manual/top/">公式マニュアル</a>で
+      最新の情報を確認してください。</p>
+    <p><a href="../index.html">トップへ戻る</a> ・
+      <a href="../reference/params.html">標準パラメータ一覧</a> ・
+      <a href="../reference/shortcuts.html">ショートカット早見表</a> ・
+      <a href="../reference/troubleshooting.html">つまずきポイント FAQ</a></p>
+  </div>
+</footer>
+
+<script defer src="../assets/js/lesson.js"></script>
+<script type="module" src="../assets/js/demos/keyform.js"></script>
+</body>
+</html>

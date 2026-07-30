@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>標準パラメータ一覧 — Live2D モデリング講座</title>
+<meta name="description" content="ParamAngleX などの標準パラメータの ID・範囲・使いどころの一覧。" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230f8f96'/%3E%3Ctext x='16' y='23' font-size='15' font-family='sans-serif' font-weight='700' fill='%23fff' text-anchor='middle'%3EL2%3C/text%3E%3C/svg%3E" />
+<link rel="stylesheet" href="../assets/css/lesson.css" />
+</head>
+<body>
+<a class="skip-link" href="#main">本文へスキップ</a>
+
+<header class="site-header">
+  <a class="brand" href="../index.html"><span class="mark">L2</span>Live2D モデリング講座</a>
+  <span class="spacer"></span>
+  <span class="header-progress" data-progress-readout></span>
+  <button class="header-btn" type="button" data-theme-toggle
+          aria-label="テーマを切り替える">☾</button>
+</header>
+
+<div class="layout">
+  <nav class="toc" data-toc aria-label="このページの目次"><h2>目次</h2></nav>
+  <main id="main">
+    <div class="lesson-kicker"><span class="stage-tag">リファレンス</span></div>
+    <h1>標準パラメータ一覧</h1>
+    <p class="lead">SDK やトラッキングソフトが探しに来る、決まった名前のパラメータです。
+      <strong>組み込む予定があるなら、この ID に合わせてください。</strong>
+      名前が違うと、リグが正しくても何も動きません。</p>
+
+    <div class="callout warn">
+  <p class="callout-title">⚠ 正確な一覧は公式マニュアルで確認してください</p>
+  <p>この表はこの教材の著者が整理したものです。標準パラメータの正式な一覧・既定値・範囲は<a href="https://docs.live2d.com/en/cubism-editor-manual/top/">公式マニュアル</a>を確認してください。特に組み込み（Lesson 12・13）まで進むなら、ここが食い違うと動かない原因になります。</p>
+</div>
+
+    <div class="btn-row" style="margin-bottom:.8rem">
+      <button class="btn primary" type="button" data-filter="">すべて</button>
+      <button class="btn" type="button" data-filter="顔">顔</button> <button class="btn" type="button" data-filter="目">目</button> <button class="btn" type="button" data-filter="眉">眉</button> <button class="btn" type="button" data-filter="口">口</button> <button class="btn" type="button" data-filter="体">体</button> <button class="btn" type="button" data-filter="髪">髪</button> <button class="btn" type="button" data-filter="腕">腕</button>
+    </div>
+
+    <label class="ctl" style="display:block;max-width:20rem">
+      <span class="ctl-label"><span class="ctl-name">ID や名前で絞り込む</span></span>
+      <input type="search" id="param-search" placeholder="angle, 目, mouth …"
+             style="width:100%;padding:.45rem .6rem;border:1px solid var(--border);
+                    border-radius:6px;background:var(--bg-raised);color:var(--text);
+                    font-family:inherit;font-size:.88rem" />
+    </label>
+
+    <div class="table-scroll">
+      <table id="param-table">
+        <thead>
+          <tr><th>ID</th><th>意味</th><th>範囲</th><th>既定値</th><th>ひとこと</th></tr>
+        </thead>
+        <tbody>
+        <tr data-group="顔">
+          <td><code>ParamAngleX</code></td>
+          <td>顔の角度 X（左右に振り向く）</td>
+          <td class="num">-30 〜 30</td>
+          <td class="num">0</td>
+          <td>最重要。Lesson 08</td>
+        </tr>
+        <tr data-group="顔">
+          <td><code>ParamAngleY</code></td>
+          <td>顔の角度 Y（うなずく）</td>
+          <td class="num">-30 〜 30</td>
+          <td class="num">0</td>
+          <td>Lesson 08</td>
+        </tr>
+        <tr data-group="顔">
+          <td><code>ParamAngleZ</code></td>
+          <td>顔の角度 Z（首をかしげる）</td>
+          <td class="num">-30 〜 30</td>
+          <td class="num">0</td>
+          <td>回転デフォーマ 1 つで作れる</td>
+        </tr>
+        <tr data-group="目">
+          <td><code>ParamEyeLOpen</code></td>
+          <td>左目の開閉</td>
+          <td class="num">0 〜 1</td>
+          <td class="num">1</td>
+          <td>0 で閉じる。Lesson 07</td>
+        </tr>
+        <tr data-group="目">
+          <td><code>ParamEyeROpen</code></td>
+          <td>右目の開閉</td>
+          <td class="num">0 〜 1</td>
+          <td class="num">1</td>
+          <td>左右別にするとウインクできる</td>
+        </tr>
+        <tr data-group="目">
+          <td><code>ParamEyeLSmile</code></td>
+          <td>左目の笑み</td>
+          <td class="num">0 〜 1</td>
+          <td class="num">0</td>
+          <td>任意。目を弧の形にする</td>
+        </tr>
+        <tr data-group="目">
+          <td><code>ParamEyeRSmile</code></td>
+          <td>右目の笑み</td>
+          <td class="num">0 〜 1</td>
+          <td class="num">0</td>
+          <td>任意</td>
+        </tr>
+        <tr data-group="目">
+          <td><code>ParamEyeBallX</code></td>
+          <td>視線 X</td>
+          <td class="num">-1 〜 1</td>
+          <td class="num">0</td>
+          <td>瞳だけを動かす</td>
+        </tr>
+        <tr data-group="目">
+          <td><code>ParamEyeBallY</code></td>
+          <td>視線 Y</td>
+          <td class="num">-1 〜 1</td>
+          <td class="num">0</td>
+          <td>瞳だけを動かす</td>
+        </tr>
+        <tr data-group="眉">
+          <td><code>ParamBrowLY</code></td>
+          <td>左眉の上下</td>
+          <td class="num">-1 〜 1</td>
+          <td class="num">0</td>
+          <td>表情の要</td>
+        </tr>
+        <tr data-group="眉">
+          <td><code>ParamBrowRY</code></td>
+          <td>右眉の上下</td>
+          <td class="num">-1 〜 1</td>
+          <td class="num">0</td>
+          <td>左右別に</td>
+        </tr>
+        <tr data-group="眉">
+          <td><code>ParamBrowLAngle</code></td>
+          <td>左眉の角度</td>
+          <td class="num">-1 〜 1</td>
+          <td class="num">0</td>
+          <td>任意。怒り／困り顔に効く</td>
+        </tr>
+        <tr data-group="眉">
+          <td><code>ParamBrowRAngle</code></td>
+          <td>右眉の角度</td>
+          <td class="num">-1 〜 1</td>
+          <td class="num">0</td>
+          <td>任意</td>
+        </tr>
+        <tr data-group="眉">
+          <td><code>ParamBrowLForm</code></td>
+          <td>左眉の形</td>
+          <td class="num">-1 〜 1</td>
+          <td class="num">0</td>
+          <td>任意</td>
+        </tr>
+        <tr data-group="眉">
+          <td><code>ParamBrowRForm</code></td>
+          <td>右眉の形</td>
+          <td class="num">-1 〜 1</td>
+          <td class="num">0</td>
+          <td>任意</td>
+        </tr>
+        <tr data-group="口">
+          <td><code>ParamMouthOpenY</code></td>
+          <td>口の開閉</td>
+          <td class="num">0 〜 1</td>
+          <td class="num">0</td>
+          <td>リップシンクで使われる</td>
+        </tr>
+        <tr data-group="口">
+          <td><code>ParamMouthForm</code></td>
+          <td>口の形（への字↔笑い）</td>
+          <td class="num">-1 〜 1</td>
+          <td class="num">0</td>
+          <td>開閉と分けるのが重要</td>
+        </tr>
+        <tr data-group="顔">
+          <td><code>ParamCheek</code></td>
+          <td>頬の赤み</td>
+          <td class="num">0 〜 1</td>
+          <td class="num">0</td>
+          <td>不透明度で出し入れ</td>
+        </tr>
+        <tr data-group="体">
+          <td><code>ParamBodyAngleX</code></td>
+          <td>体の角度 X</td>
+          <td class="num">-10 〜 10</td>
+          <td class="num">0</td>
+          <td>顔より範囲が狭い</td>
+        </tr>
+        <tr data-group="体">
+          <td><code>ParamBodyAngleY</code></td>
+          <td>体の角度 Y</td>
+          <td class="num">-10 〜 10</td>
+          <td class="num">0</td>
+          <td>省略可</td>
+        </tr>
+        <tr data-group="体">
+          <td><code>ParamBodyAngleZ</code></td>
+          <td>体の角度 Z</td>
+          <td class="num">-10 〜 10</td>
+          <td class="num">0</td>
+          <td>一番外側の回転デフォーマ</td>
+        </tr>
+        <tr data-group="体">
+          <td><code>ParamBreath</code></td>
+          <td>呼吸</td>
+          <td class="num">0 〜 1</td>
+          <td class="num">0</td>
+          <td>動かしすぎ厳禁。Lesson 09</td>
+        </tr>
+        <tr data-group="髪">
+          <td><code>ParamHairFront</code></td>
+          <td>前髪の揺れ</td>
+          <td class="num">-1 〜 1</td>
+          <td class="num">0</td>
+          <td>物理演算の出力先</td>
+        </tr>
+        <tr data-group="髪">
+          <td><code>ParamHairSide</code></td>
+          <td>横髪の揺れ</td>
+          <td class="num">-1 〜 1</td>
+          <td class="num">0</td>
+          <td>物理演算の出力先</td>
+        </tr>
+        <tr data-group="髪">
+          <td><code>ParamHairBack</code></td>
+          <td>後ろ髪の揺れ</td>
+          <td class="num">-1 〜 1</td>
+          <td class="num">0</td>
+          <td>物理演算の出力先</td>
+        </tr>
+        <tr data-group="腕">
+          <td><code>ParamArmLA</code></td>
+          <td>左腕 A</td>
+          <td class="num">-10 〜 10</td>
+          <td class="num">0</td>
+          <td>使う場合のみ</td>
+        </tr>
+        <tr data-group="腕">
+          <td><code>ParamArmRA</code></td>
+          <td>右腕 A</td>
+          <td class="num">-10 〜 10</td>
+          <td class="num">0</td>
+          <td>使う場合のみ</td>
+        </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>使うときの注意</h2>
+
+    <ul>
+      <li><strong>大文字小文字は区別されます。</strong><code>paramAngleX</code> では動きません。</li>
+      <li><strong>範囲は目安です。</strong>モデル側で変えても構いませんが、
+        SDK 側が -30〜30 を前提に値を送ってくることがあります。</li>
+      <li><strong>全部作る必要はありません。</strong>
+        まずは 顔の角度 3 つ・目の開閉 2 つ・視線 2 つ・口 2 つ・呼吸の 10 個で十分動きます。</li>
+      <li>独自の動きには独自の ID を作って構いません。
+        ただし<strong>標準にあるものは標準名を使う</strong>のが原則です。</li>
+    </ul>
+
+    <p><a href="../lessons/05-parameter.html">← Lesson 05 パラメータとキーフォーム に戻る</a></p>
+
+<script>
+/* 絞り込み。素の JS で完結させる。 */
+(function () {
+  var table = document.getElementById('param-table');
+  var search = document.getElementById('param-search');
+  var buttons = document.querySelectorAll('[data-filter]');
+  var group = '';
+
+  function apply() {
+    var q = (search.value || '').trim().toLowerCase();
+    Array.prototype.forEach.call(table.tBodies[0].rows, function (row) {
+      var okGroup = !group || row.getAttribute('data-group') === group;
+      var okText = !q || row.textContent.toLowerCase().indexOf(q) >= 0;
+      row.style.display = okGroup && okText ? '' : 'none';
+    });
+  }
+
+  Array.prototype.forEach.call(buttons, function (btn) {
+    btn.addEventListener('click', function () {
+      group = btn.getAttribute('data-filter');
+      Array.prototype.forEach.call(buttons, function (b) {
+        b.classList.toggle('primary', b === btn);
+      });
+      apply();
+    });
+  });
+  search.addEventListener('input', apply);
+})();
+</script>
+
+  </main>
+</div>
+
+<footer class="site-footer">
+  <div class="inner">
+    <p><strong>Live2D モデリング講座</strong> — 初心者から、自分の絵をアプリ／ゲームで動かすまで。</p>
+    <p>この教材は Live2D 社とは関係のない独自の学習用資料です。「Live2D」「Cubism」は
+      株式会社 Live2D の商標です。ソフトの仕様・料金・ライセンス条件は変わることがあるため、
+      実際の作業前に必ず
+      <a href="https://docs.live2d.com/en/cubism-editor-manual/top/">公式マニュアル</a>で
+      最新の情報を確認してください。</p>
+  </div>
+</footer>
+
+<script defer src="../assets/js/lesson.js"></script>
+
+</body>
+</html>

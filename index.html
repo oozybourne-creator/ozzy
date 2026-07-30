@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Live2D モデリング講座 — 初心者からアプリ組み込みまで</title>
+<meta name="description" content="初心者から自分のイラストをアプリ・ゲームで動かすまでの全 15 レッスン。ブラウザで触れるデモつき。" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230f8f96'/%3E%3Ctext x='16' y='23' font-size='15' font-family='sans-serif' font-weight='700' fill='%23fff' text-anchor='middle'%3EL2%3C/text%3E%3C/svg%3E" />
+<link rel="stylesheet" href="assets/css/lesson.css" />
+</head>
+<body>
+<a class="skip-link" href="#main">本文へスキップ</a>
+
+<header class="site-header">
+  <a class="brand" href="index.html"><span class="mark">L2</span>Live2D モデリング講座</a>
+  <span class="spacer"></span>
+  <span class="header-progress" data-progress-readout></span>
+  <button class="header-btn" type="button" data-theme-toggle
+          aria-label="テーマを切り替える">☾</button>
+</header>
+
+<div class="layout">
+  
+  <main id="main">
+    <h1>Live2D モデリング講座</h1>
+    <p class="lead">初心者から、自分のイラストをアプリ・ゲームの中で動かせるようになるまで。
+      全 15 レッスン。<strong>ブラウザ上で触れるデモ</strong>で、
+      メッシュ・デフォーマ・キーフォーム・物理演算の仕組みを体で覚えます。</p>
+
+<div class="demo" data-demo="showcase">
+  <div class="demo-head">
+    <p class="demo-title">この講座で作れるようになるもの</p>
+    <span class="demo-hint">ポインタを動かしてみてください</span>
+  </div>
+  <div class="demo-body">
+    <div class="demo-stage" data-stage></div>
+    <div class="demo-side" data-side></div>
+  </div>
+  <p class="demo-note" data-note></p>
+</div>
+
+    <div class="progress-wrap">
+      <div class="pw-head">
+        <strong>学習の進捗</strong>
+        <span data-progress-label>0 / 15 完了（0%）</span>
+      </div>
+      <div class="progress-bar" data-progress-bar><span></span></div>
+      <p style="margin:.7rem 0 0;font-size:.78rem;color:var(--text-muted)">
+        各レッスンの下にある「完了にする」で記録されます（このブラウザにのみ保存）。
+        <button class="btn" type="button" data-progress-reset
+                style="margin-left:.4rem">進捗を消す</button>
+      </p>
+    </div>
+
+    <h2>この講座の進め方</h2>
+
+    <p>上から順に進めてください。Stage 1 は<strong>絵を描かずに進められます</strong>。
+      丸と四角だけで Live2D の仕組みをひと通り体験してから、
+      Stage 2 で自分のイラストに移ります。この順番が、いちばん挫折しにくい道です。</p>
+
+    <div class="callout info">
+  <p class="callout-title">所要時間の目安：全体で 25〜35 時間</p>
+  <p>1 日 2 時間なら 2 週間ほど。ただし Lesson 06（作画）と Lesson 08（顔の角度）は人によって大きく変わります。この 2 つは焦らないでください。</p>
+</div>
+
+    <section class="stage-block">
+      <div class="stage-head">
+        <h2>Stage 0 準備</h2>
+        <span class="stage-meta">まず全体像をつかむ　/　目安 40 分</span>
+      </div>
+      <ul class="card-grid">
+      <li class="lesson-card" data-lesson-id="00-intro">
+        <span class="lc-done">✓ 完了</span>
+        <span class="lc-no">LESSON 00</span>
+        <span class="lc-title"><a href="lessons/00-intro.html">Live2D とは何か・完成までの地図</a></span>
+        <span class="lc-desc">Live2D の仕組みと、モデル 1 体を完成させるまでの 7 ステップ、必要な道具を確認します。</span>
+        <span class="lc-foot"><span class="pill demo-pill">触れるデモ</span><span class="pill">⏱ 40 分</span></span>
+      </li>
+      </ul>
+    </section>
+    <section class="stage-block">
+      <div class="stage-head">
+        <h2>Stage 1 図形で覚える</h2>
+        <span class="stage-meta">絵を描かずに、仕組みだけ先に身につける　/　目安 約 4 時間</span>
+      </div>
+      <ul class="card-grid">
+      <li class="lesson-card" data-lesson-id="01-ui">
+        <span class="lc-done">✓ 完了</span>
+        <span class="lc-no">LESSON 01</span>
+        <span class="lc-title"><a href="lessons/01-ui.html">画面の見方とショートカット</a></span>
+        <span class="lc-desc">Cubism Editor の 5 つのパレットの役割と、最初に覚えるべきショートカットを整理します。</span>
+        <span class="lc-foot"><span class="pill">⏱ 30 分</span></span>
+      </li>
+      <li class="lesson-card" data-lesson-id="02-shapes">
+        <span class="lc-done">✓ 完了</span>
+        <span class="lc-no">LESSON 02</span>
+        <span class="lc-title"><a href="lessons/02-shapes.html">図形だけで首をかしげさせる</a></span>
+        <span class="lc-desc">丸と四角だけのモデルで、Live2D の基本サイクル「パラメータ→値→形」を最短で体験します。</span>
+        <span class="lc-foot"><span class="pill demo-pill">触れるデモ</span><span class="pill">⏱ 60 分</span></span>
+      </li>
+      <li class="lesson-card" data-lesson-id="03-mesh">
+        <span class="lc-done">✓ 完了</span>
+        <span class="lc-no">LESSON 03</span>
+        <span class="lc-title"><a href="lessons/03-mesh.html">メッシュの正体と割り方</a></span>
+        <span class="lc-desc">アートメッシュの仕組みと、曲げたときに破綻しない分割の原則を学びます。</span>
+        <span class="lc-foot"><span class="pill demo-pill">触れるデモ</span><span class="pill">⏱ 45 分</span></span>
+      </li>
+      <li class="lesson-card" data-lesson-id="04-deformer">
+        <span class="lc-done">✓ 完了</span>
+        <span class="lc-no">LESSON 04</span>
+        <span class="lc-title"><a href="lessons/04-deformer.html">デフォーマ 2 種と親子関係</a></span>
+        <span class="lc-desc">ワープデフォーマと回転デフォーマの使い分け、そして階層構造の組み方を学びます。</span>
+        <span class="lc-foot"><span class="pill demo-pill">触れるデモ</span><span class="pill">⏱ 50 分</span></span>
+      </li>
+      <li class="lesson-card" data-lesson-id="05-parameter">
+        <span class="lc-done">✓ 完了</span>
+        <span class="lc-no">LESSON 05</span>
+        <span class="lc-title"><a href="lessons/05-parameter.html">パラメータとキーフォーム</a></span>
+        <span class="lc-desc">Live2D の心臓部。3 点キーの原則と、標準パラメータに合わせる理由を学びます。</span>
+        <span class="lc-foot"><span class="pill demo-pill">触れるデモ</span><span class="pill">⏱ 50 分</span></span>
+      </li>
+      </ul>
+    </section>
+    <section class="stage-block">
+      <div class="stage-head">
+        <h2>Stage 2 自分の絵で作る</h2>
+        <span class="stage-meta">自分のイラストをモデルにする。ここが本番　/　目安 12〜20 時間</span>
+      </div>
+      <ul class="card-grid">
+      <li class="lesson-card" data-lesson-id="06-psd">
+        <span class="lc-done">✓ 完了</span>
+        <span class="lc-no">LESSON 06</span>
+        <span class="lc-title"><a href="lessons/06-psd.html">作画とレイヤー分けの設計</a></span>
+        <span class="lc-desc">自分のイラストを Live2D 用に整えます。レイヤー分けの基準と、隠れる部分の描き足し。</span>
+        <span class="lc-foot"><span class="pill demo-pill">触れるデモ</span><span class="pill">⏱ 3〜6 時間</span></span>
+      </li>
+      <li class="lesson-card" data-lesson-id="07-eyes-mouth">
+        <span class="lc-done">✓ 完了</span>
+        <span class="lc-no">LESSON 07</span>
+        <span class="lc-title"><a href="lessons/07-eyes-mouth.html">目のパチパチ・眉・口</a></span>
+        <span class="lc-desc">まばたき、視線、眉、口の開閉と変形。クリッピングの使い方も扱います。</span>
+        <span class="lc-foot"><span class="pill demo-pill">触れるデモ</span><span class="pill">⏱ 2〜3 時間</span></span>
+      </li>
+      <li class="lesson-card" data-lesson-id="08-face-angle">
+        <span class="lc-done">✓ 完了</span>
+        <span class="lc-no">LESSON 08</span>
+        <span class="lc-title"><a href="lessons/08-face-angle.html">顔の角度 X・Y・Z</a></span>
+        <span class="lc-desc">この講座の最難関。輪郭とパーツで動く量を変えることで立体感を出します。</span>
+        <span class="lc-foot"><span class="pill demo-pill">触れるデモ</span><span class="pill">⏱ 4〜8 時間</span></span>
+      </li>
+      <li class="lesson-card" data-lesson-id="09-body-breath">
+        <span class="lc-done">✓ 完了</span>
+        <span class="lc-no">LESSON 09</span>
+        <span class="lc-title"><a href="lessons/09-body-breath.html">体の角度・呼吸・髪の準備</a></span>
+        <span class="lc-desc">生首にしないための体の連動と呼吸。物理演算の前提となる髪の形も作ります。</span>
+        <span class="lc-foot"><span class="pill demo-pill">触れるデモ</span><span class="pill">⏱ 2〜3 時間</span></span>
+      </li>
+      </ul>
+    </section>
+    <section class="stage-block">
+      <div class="stage-head">
+        <h2>Stage 3 仕上げる</h2>
+        <span class="stage-meta">揺れものと書き出し　/　目安 2〜3 時間</span>
+      </div>
+      <ul class="card-grid">
+      <li class="lesson-card" data-lesson-id="10-physics">
+        <span class="lc-done">✓ 完了</span>
+        <span class="lc-no">LESSON 10</span>
+        <span class="lc-title"><a href="lessons/10-physics.html">物理演算で髪を揺らす</a></span>
+        <span class="lc-desc">入力パラメータから振り子を経て出力パラメータへ。設定値の意味と失敗の見え方を学びます。</span>
+        <span class="lc-foot"><span class="pill demo-pill">触れるデモ</span><span class="pill">⏱ 1〜2 時間</span></span>
+      </li>
+      <li class="lesson-card" data-lesson-id="11-export-moc3">
+        <span class="lc-done">✓ 完了</span>
+        <span class="lc-no">LESSON 11</span>
+        <span class="lc-title"><a href="lessons/11-export-moc3.html">moc3 の書き出しとファイル構成</a></span>
+        <span class="lc-desc">実行用ファイル一式の意味と、書き出し前の最終チェック。</span>
+        <span class="lc-foot"><span class="pill">⏱ 1 時間</span></span>
+      </li>
+      </ul>
+    </section>
+    <section class="stage-block">
+      <div class="stage-head">
+        <h2>Stage 4 組み込む</h2>
+        <span class="stage-meta">アプリ・ゲームで動かす　/　目安 5〜9 時間</span>
+      </div>
+      <ul class="card-grid">
+      <li class="lesson-card" data-lesson-id="12-sdk-web">
+        <span class="lc-done">✓ 完了</span>
+        <span class="lc-no">LESSON 12</span>
+        <span class="lc-title"><a href="lessons/12-sdk-web.html">Cubism SDK for Web に組み込む</a></span>
+        <span class="lc-desc">サンプルを動かし、モデルを差し替え、最小コードで動かすまで。ポインタ追従も実装します。</span>
+        <span class="lc-foot"><span class="pill">⏱ 3〜5 時間</span></span>
+      </li>
+      <li class="lesson-card" data-lesson-id="13-sdk-unity">
+        <span class="lc-done">✓ 完了</span>
+        <span class="lc-no">LESSON 13</span>
+        <span class="lc-title"><a href="lessons/13-sdk-unity.html">Cubism SDK for Unity に組み込む</a></span>
+        <span class="lc-desc">Prefab の自動生成、各コントローラ、そして LateUpdate でのパラメータ書き込み。</span>
+        <span class="lc-foot"><span class="pill">⏱ 2〜4 時間</span></span>
+      </li>
+      <li class="lesson-card" data-lesson-id="14-next-steps">
+        <span class="lc-done">✓ 完了</span>
+        <span class="lc-no">LESSON 14</span>
+        <span class="lc-title"><a href="lessons/14-next-steps.html">品質チェックリストと次のステップ</a></span>
+        <span class="lc-desc">「素人っぽさ」から抜け出すための確認項目、よくある詰まりどころ、次に学ぶこと。</span>
+        <span class="lc-foot"><span class="pill">⏱ 1 時間＋</span></span>
+      </li>
+      </ul>
+    </section>
+
+    <h2>リファレンス</h2>
+
+    <ul class="card-grid">
+      <li class="lesson-card">
+        <span class="lc-title"><a href="reference/params.html">標準パラメータ一覧</a></span>
+        <span class="lc-desc">ParamAngleX などの ID・範囲・使いどころ。検索と絞り込みができます。</span>
+      </li>
+      <li class="lesson-card">
+        <span class="lc-title"><a href="reference/shortcuts.html">ショートカット早見表</a></span>
+        <span class="lc-desc">作業が速くなる操作をまとめたもの。印刷向けの体裁にしてあります。</span>
+      </li>
+      <li class="lesson-card">
+        <span class="lc-title"><a href="reference/troubleshooting.html">つまずきポイント FAQ</a></span>
+        <span class="lc-desc">症状から原因を引ける表。動かなくなったらまずここへ。</span>
+      </li>
+    </ul>
+
+    <h2>この教材について</h2>
+
+    <div class="callout source">
+  <p class="callout-title">デモは自作のミニ実装です</p>
+  <p>各レッスンの「触ってみる」デモは、Cubism と同じ考え方（アートメッシュ／デフォーマ／パラメータ／キーフォーム／物理演算）で組んだ<strong>この教材専用の実装</strong>であり、Live2D Cubism 本体ではありません。画面の解説図も、実際のスクリーンショットではなく模式図です。</p><p>キーフォームの合成は「1 パラメータごとの差分の足し算」で近似しています。本物の Cubism は複数パラメータの掛け合わせに対応します。</p><p>パラメータの範囲や SDK の API 名は、バージョンによって変わります。作業の前に必ず<a href="https://docs.live2d.com/en/cubism-editor-manual/top/">公式マニュアル</a>で確認してください。</p>
+</div>
+
+    <p>ページを開くだけで動きます。ビルドもインストールも不要です。
+      ローカルで見るときは、リポジトリのルートで
+      <code>python3 -m http.server</code> を実行してブラウザで開いてください。</p>
+
+  </main>
+</div>
+
+<footer class="site-footer">
+  <div class="inner">
+    <p><strong>Live2D モデリング講座</strong> — 初心者から、自分の絵をアプリ／ゲームで動かすまで。</p>
+    <p>この教材は Live2D 社とは関係のない独自の学習用資料です。「Live2D」「Cubism」は
+      株式会社 Live2D の商標です。ソフトの仕様・料金・ライセンス条件は変わることがあるため、
+      実際の作業前に必ず
+      <a href="https://docs.live2d.com/en/cubism-editor-manual/top/">公式マニュアル</a>で
+      最新の情報を確認してください。</p>
+  </div>
+</footer>
+
+<script defer src="assets/js/lesson.js"></script>
+<script type="module" src="assets/js/demos/showcase.js"></script>
+</body>
+</html>

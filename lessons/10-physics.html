@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Lesson 10: 物理演算で髪を揺らす — Live2D モデリング講座</title>
+<meta name="description" content="入力パラメータから振り子を経て出力パラメータへ。設定値の意味と失敗の見え方を学びます。" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230f8f96'/%3E%3Ctext x='16' y='23' font-size='15' font-family='sans-serif' font-weight='700' fill='%23fff' text-anchor='middle'%3EL2%3C/text%3E%3C/svg%3E" />
+<link rel="stylesheet" href="../assets/css/lesson.css" />
+</head>
+<body data-lesson-id="10-physics">
+<a class="skip-link" href="#main">本文へスキップ</a>
+
+<header class="site-header">
+  <a class="brand" href="../index.html"><span class="mark">L2</span>Live2D モデリング講座</a>
+  <span class="spacer"></span>
+  <span class="header-progress" data-progress-readout></span>
+  <button class="header-btn" type="button" data-theme-toggle
+          aria-label="テーマを切り替える">☾</button>
+</header>
+
+<div class="layout">
+  <nav class="toc" data-toc aria-label="このページの目次">
+    <h2>目次</h2>
+  </nav>
+
+  <main id="main">
+    <div class="lesson-kicker">
+      <span class="stage-tag">Stage 3 仕上げる</span>
+      <span>Lesson 10</span>
+      <span class="time-badge">⏱ 1〜2 時間</span>
+    </div>
+
+    <h1>物理演算で髪を揺らす</h1>
+    <p class="lead">物理演算は魔法ではありません。「入力 → 振り子 → 出力」の変換装置だと分かれば、設定は怖くなくなります。</p>
+
+    <section class="goals">
+      <h2>このレッスンのゴール</h2>
+      <ul>
+      <li>物理演算が動かすのはパラメータだけだと理解している</li>
+      <li>遅れと行き過ぎが揺れものの正体だと分かる</li>
+      <li>速さ・減衰・大きさ・段数の意味が分かる</li>
+      <li>効かないときの確認手順を持っている</li>
+      </ul>
+    </section>
+
+<h2>物理演算は魔法ではない</h2>
+
+<p>「物理演算をオンにすれば髪が揺れる」と思っていると、必ず期待外れになります。
+物理演算がやっているのは、たったこれだけです。</p>
+
+<figure>
+  <div class="frame">
+<svg viewBox="0 0 700 200" role="img"
+     aria-label="物理演算は入力パラメータから出力パラメータを作る仕組み">
+  <g font-family="inherit" font-size="11">
+    <rect x="14" y="60" width="140" height="60" rx="9"
+          fill="var(--bg-sunken)" stroke="var(--border-strong)" stroke-width="1.5" />
+    <text x="84" y="84" text-anchor="middle" font-size="12" font-weight="700"
+          fill="var(--text)">入力</text>
+    <text x="84" y="103" text-anchor="middle" fill="var(--text-muted)">
+      ParamAngleX / Z
+    </text>
+
+    <rect x="230" y="46" width="180" height="88" rx="9"
+          fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.5" />
+    <text x="320" y="70" text-anchor="middle" font-size="12" font-weight="700"
+          fill="var(--accent-text)">振り子（バネ＋減衰）</text>
+    <g stroke="var(--accent)" stroke-width="1.6" fill="none">
+      <path d="M300 82 L286 108" />
+      <path d="M286 108 L302 126" />
+    </g>
+    <circle cx="300" cy="82" r="3.5" fill="var(--accent)" />
+    <circle cx="286" cy="108" r="4.5" fill="var(--accent)" />
+    <circle cx="302" cy="126" r="5.5" fill="var(--accent)" />
+    <text x="352" y="92" fill="var(--text-muted)">段数</text>
+    <text x="352" y="108" fill="var(--text-muted)">速さ freq</text>
+    <text x="352" y="124" fill="var(--text-muted)">減衰 zeta</text>
+
+    <rect x="486" y="60" width="160" height="60" rx="9"
+          fill="var(--purple-soft)" stroke="var(--purple)" stroke-width="1.5" />
+    <text x="566" y="84" text-anchor="middle" font-size="12" font-weight="700"
+          fill="var(--purple)">出力</text>
+    <text x="566" y="103" text-anchor="middle" fill="var(--text-muted)">
+      ParamHairSide など
+    </text>
+
+    <g stroke="var(--text-faint)" stroke-width="1.8" fill="none"
+       marker-end="url(#ph-a)">
+      <path d="M154 90 L224 90" />
+      <path d="M410 90 L480 90" />
+    </g>
+
+    <text x="350" y="170" text-anchor="middle" fill="var(--text-muted)">
+      物理演算が動かすのは<tspan font-weight="700" fill="var(--text)">パラメータの値だけ</tspan>。
+      髪が揺れる「形」は自分で作っておく必要がある。
+    </text>
+
+    <defs>
+      <marker id="ph-a" viewBox="0 0 10 10" refX="9" refY="5"
+              markerWidth="7" markerHeight="7" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="var(--text-faint)" />
+      </marker>
+    </defs>
+  </g>
+</svg>
+  </div>
+  <figcaption>物理演算は「入力パラメータ → 振り子 → 出力パラメータ」の変換装置。</figcaption>
+</figure>
+
+<p>つまり、<strong>Lesson 09 で作った「髪が揺れる形」がなければ、
+物理演算をどう設定しても何も起きません。</strong>
+物理演算はパラメータの値を動かすだけで、形は作りません。</p>
+
+<div class="demo" data-demo="physics">
+  <div class="demo-head">
+    <p class="demo-title">物理演算の設定を触ってみる</p>
+    <span class="demo-hint">グラフで入力（グレー）と出力（緑）を比べてください</span>
+  </div>
+  <div class="demo-body">
+    <div class="demo-stage" data-stage></div>
+    <div class="demo-side" data-side></div>
+  </div>
+  <p class="demo-note" data-note></p>
+</div>
+
+<h2>グラフの読み方</h2>
+
+<p>上のデモのグラフを見てください。緑（髪）がグレー（首）を
+<strong>遅れて追いかけ、行き過ぎて戻ってくる</strong>のが分かります。
+これが「揺れもの」の正体です。</p>
+
+<ul>
+  <li><strong>遅れ</strong>があるから、髪が首とは別のものに見える</li>
+  <li><strong>行き過ぎ</strong>があるから、止まったあとも少し揺れて自然に見える</li>
+</ul>
+
+<h2>設定項目の意味</h2>
+
+<div class="table-scroll">
+  <table class="">
+    <thead><tr><th>項目</th><th>小さくすると</th><th>大きくすると</th><th>目安</th></tr></thead>
+    <tbody>
+      <tr><td>揺れの速さ（freq）</td><td>重く鈍い動き</td><td>軽くすばやい動き</td><td>長い髪は遅め、短い髪や小物は速め</td></tr>
+      <tr><td>減衰（zeta）</td><td>いつまでも揺れ続ける</td><td>すぐ止まって硬く見える</td><td>0.2〜0.5 くらいが自然</td></tr>
+      <tr><td>揺れの大きさ</td><td>ほとんど動かない</td><td>大げさに振れる</td><td>「やりすぎ」の一歩手前で止める</td></tr>
+      <tr><td>振り子の段数</td><td>根元から毛先まで一体で動く</td><td>毛先ほど遅れてしなる</td><td>長い髪は 2〜3 段</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<p>デモの「暴れすぎ」「硬すぎ」「重すぎ」プリセットを押して、
+<strong>失敗の見え方</strong>を先に知っておくと、自分の設定を直すときに迷いません。</p>
+
+<h2>入力と出力の設計</h2>
+
+<p>Cubism の物理演算設定では、入力パラメータと出力パラメータを自分で決めます。
+実用的な組み合わせはこうです。</p>
+
+<div class="table-scroll">
+  <table class="">
+    <thead><tr><th>揺らしたいもの</th><th>入力</th><th>出力</th></tr></thead>
+    <tbody>
+      <tr><td>横髪・後ろ髪</td><td><code>ParamAngleX</code> ＋ <code>ParamAngleZ</code></td><td><code>ParamHairSide</code> / <code>ParamHairBack</code></td></tr>
+      <tr><td>前髪・アホ毛</td><td><code>ParamAngleX</code> ＋ <code>ParamAngleY</code></td><td><code>ParamHairFront</code></td></tr>
+      <tr><td>リボン・アクセサリ</td><td><code>ParamAngleZ</code> ＋ <code>ParamBodyAngleX</code></td><td>専用のパラメータを作る</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<div class="callout tip">
+  <p class="callout-title">左右で少しずらす</p>
+  <p>左右の髪をまったく同じ設定にすると、機械的に見えます。
+    速さや大きさを 1 割ほどずらすだけで、ぐっと自然になります。</p>
+</div>
+
+<div class="callout pitfall">
+  <p class="callout-title">物理演算が効かないときの確認順</p>
+  <ol>
+      <li>出力パラメータに<strong>キーフォームが打ってあるか</strong>（形がなければ動かない）</li>
+      <li>入力パラメータが<strong>実際に動いているか</strong>（首を振っていないと揺れない）</li>
+      <li>揺れの大きさが 0 になっていないか</li>
+      <li>物理演算の設定ファイルがモデルに紐づいているか</li>
+    </ol>
+</div><section class="assignment">
+  <h2>課題 10</h2>
+  <div class="assignment-body">
+<p>髪を自動で揺らします。</p>
+    <ul class="checklist">
+    <li><input type="checkbox" /><label>物理演算の設定画面を開いた</label></li>
+    <li><input type="checkbox" /><label>横髪の設定を作り、入力に角度 X、出力に髪の揺れパラメータを指定した</label></li>
+    <li><input type="checkbox" /><label>首を振ると髪が遅れて揺れるようになった</label></li>
+    <li><input type="checkbox" /><label>減衰を極端に小さくして、揺れ続ける状態を見た</label></li>
+    <li><input type="checkbox" /><label>減衰を極端に大きくして、硬くなる状態を見た</label></li>
+    <li><input type="checkbox" /><label>自然に見える設定に落ち着かせた</label></li>
+    <li><input type="checkbox" /><label>前髪・後ろ髪の設定も作った</label></li>
+    <li><input type="checkbox" /><label>左右の設定をわずかにずらした</label></li>
+  </ul>
+  </div>
+</section>
+
+    <div class="lesson-done">
+      <label><input type="checkbox" data-lesson-done /> このレッスンを完了にする</label>
+      <small>進捗はこのブラウザにだけ保存されます。</small>
+    </div>
+
+    <nav class="lesson-nav" aria-label="レッスンの移動">
+      <a class="prev" href="09-body-breath.html"><span class="nav-dir">← 前のレッスン</span>体の角度・呼吸・髪の準備</a><a class="next" href="11-export-moc3.html"><span class="nav-dir">次のレッスン →</span>moc3 の書き出しとファイル構成</a>
+    </nav>
+  </main>
+</div>
+
+<footer class="site-footer">
+  <div class="inner">
+    <p><strong>Live2D モデリング講座</strong> — 初心者から、自分の絵をアプリ／ゲームで動かすまで。</p>
+    <p>この教材は Live2D 社とは関係のない独自の学習用資料です。「Live2D」「Cubism」は
+      株式会社 Live2D の商標です。ソフトの仕様・料金・ライセンス条件は変わることがあるため、
+      実際の作業前に必ず
+      <a href="https://docs.live2d.com/en/cubism-editor-manual/top/">公式マニュアル</a>で
+      最新の情報を確認してください。</p>
+    <p><a href="../index.html">トップへ戻る</a> ・
+      <a href="../reference/params.html">標準パラメータ一覧</a> ・
+      <a href="../reference/shortcuts.html">ショートカット早見表</a> ・
+      <a href="../reference/troubleshooting.html">つまずきポイント FAQ</a></p>
+  </div>
+</footer>
+
+<script defer src="../assets/js/lesson.js"></script>
+<script type="module" src="../assets/js/demos/physics.js"></script>
+</body>
+</html>

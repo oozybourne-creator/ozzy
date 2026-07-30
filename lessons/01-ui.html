@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Lesson 01: 画面の見方とショートカット — Live2D モデリング講座</title>
+<meta name="description" content="Cubism Editor の 5 つのパレットの役割と、最初に覚えるべきショートカットを整理します。" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230f8f96'/%3E%3Ctext x='16' y='23' font-size='15' font-family='sans-serif' font-weight='700' fill='%23fff' text-anchor='middle'%3EL2%3C/text%3E%3C/svg%3E" />
+<link rel="stylesheet" href="../assets/css/lesson.css" />
+</head>
+<body data-lesson-id="01-ui">
+<a class="skip-link" href="#main">本文へスキップ</a>
+
+<header class="site-header">
+  <a class="brand" href="../index.html"><span class="mark">L2</span>Live2D モデリング講座</a>
+  <span class="spacer"></span>
+  <span class="header-progress" data-progress-readout></span>
+  <button class="header-btn" type="button" data-theme-toggle
+          aria-label="テーマを切り替える">☾</button>
+</header>
+
+<div class="layout">
+  <nav class="toc" data-toc aria-label="このページの目次">
+    <h2>目次</h2>
+  </nav>
+
+  <main id="main">
+    <div class="lesson-kicker">
+      <span class="stage-tag">Stage 1 図形で覚える</span>
+      <span>Lesson 01</span>
+      <span class="time-badge">⏱ 30 分</span>
+    </div>
+
+    <h1>画面の見方とショートカット</h1>
+    <p class="lead">画面の情報量に圧倒されないように、「どこに何があるか」だけ先に頭に入れてしまいます。</p>
+
+    <section class="goals">
+      <h2>このレッスンのゴール</h2>
+      <ul>
+      <li>5 つのパレットの役割を言える</li>
+      <li>モデリングとアニメーションの違いが分かる</li>
+      <li>拡大・移動・元に戻すを手が覚えている</li>
+      <li>「パラメータを 0 に戻してから編集する」理由が分かる</li>
+      </ul>
+    </section>
+
+<h2>画面は 5 つの場所しかない</h2>
+
+<p>Cubism Editor の画面は情報量が多く見えますが、
+覚えるのは<strong>「どこに何が並んでいるか」だけ</strong>です。
+下の模式図の番号を頭に入れれば、あとは触りながら覚えられます。</p>
+
+<figure>
+  <div class="frame">
+<svg viewBox="0 0 760 430" role="img"
+     aria-label="Cubism Editor の画面構成の模式図">
+  <g font-family="inherit">
+    <rect x="2" y="2" width="756" height="426" rx="10"
+          fill="var(--bg-sunken)" stroke="var(--border-strong)" stroke-width="1.5" />
+    <rect x="2" y="2" width="756" height="26" rx="10"
+          fill="var(--border)" />
+    <rect x="2" y="18" width="756" height="10" fill="var(--border)" />
+    <text x="16" y="20" font-size="11" fill="var(--text-muted)">
+      ファイル　編集　表示　モデリング　アニメーション　ウィンドウ　ヘルプ
+    </text>
+    <rect x="10" y="34" width="740" height="20" rx="5"
+          fill="var(--bg-raised)" stroke="var(--border)" />
+    <text x="18" y="48" font-size="10" fill="var(--text-faint)">
+      ツールバー（選択・投げ縄・メッシュ編集・デフォーマ作成 …）
+    </text>
+
+    <!-- 左：パーツ／デフォーマ -->
+    <rect x="10" y="62" width="164" height="140" rx="7"
+          fill="var(--bg-raised)" stroke="var(--border)" />
+    <text x="20" y="80" font-size="12" font-weight="700" fill="var(--text)">パーツ</text>
+    <g font-size="10" fill="var(--text-muted)">
+      <text x="24" y="98">▸ 髪</text>
+      <text x="34" y="113">髪_前</text>
+      <text x="34" y="128">髪_横_左</text>
+      <text x="24" y="143">▸ 顔</text>
+      <text x="34" y="158">目_瞳_左</text>
+      <text x="34" y="173">口</text>
+      <text x="24" y="190">▸ 体</text>
+    </g>
+
+    <rect x="10" y="210" width="164" height="140" rx="7"
+          fill="var(--bg-raised)" stroke="var(--border)" />
+    <text x="20" y="228" font-size="12" font-weight="700" fill="var(--text)">デフォーマ</text>
+    <g font-size="10" fill="var(--text-muted)">
+      <text x="24" y="246">◷ 回転_体</text>
+      <text x="34" y="261">▭ ワープ_体</text>
+      <text x="44" y="276">◷ 回転_頭</text>
+      <text x="54" y="291">▭ ワープ_頭</text>
+      <text x="64" y="306">▭ ワープ_顔面</text>
+      <text x="74" y="321">▭ ワープ_目_左</text>
+      <text x="74" y="336">▭ ワープ_口</text>
+    </g>
+
+    <!-- 中央：ビュー -->
+    <rect x="182" y="62" width="378" height="288" rx="7"
+          fill="var(--bg)" stroke="var(--border)" />
+    <text x="192" y="80" font-size="12" font-weight="700" fill="var(--text)">ビュー</text>
+    <g opacity=".55">
+      <ellipse cx="371" cy="200" rx="62" ry="70" fill="var(--accent-soft)"
+               stroke="var(--accent)" stroke-width="1.2" />
+      <g stroke="var(--accent)" stroke-width=".7" fill="none" opacity=".8">
+        <path d="M309 165 H433 M309 200 H433 M309 235 H433" />
+        <path d="M340 130 V270 M371 130 V270 M402 130 V270" />
+      </g>
+      <circle cx="350" cy="188" r="6" fill="var(--text)" />
+      <circle cx="392" cy="188" r="6" fill="var(--text)" />
+    </g>
+
+    <!-- 右：インスペクタ -->
+    <rect x="568" y="62" width="182" height="288" rx="7"
+          fill="var(--bg-raised)" stroke="var(--border)" />
+    <text x="578" y="80" font-size="12" font-weight="700" fill="var(--text)">インスペクタ</text>
+    <g font-size="10" fill="var(--text-muted)">
+      <text x="580" y="102">ID　　　ArtMesh12</text>
+      <text x="580" y="120">名前　　目_瞳_左</text>
+      <text x="580" y="138">不透明度　100</text>
+      <text x="580" y="156">描画順　　520</text>
+      <text x="580" y="174">クリッピング</text>
+      <text x="590" y="192">ArtMesh10</text>
+      <text x="580" y="216">ベジェ分割数 2×2</text>
+      <text x="580" y="234">変換分割数　 5×5</text>
+    </g>
+
+    <!-- 下：パラメータ -->
+    <rect x="10" y="358" width="740" height="62" rx="7"
+          fill="var(--bg-raised)" stroke="var(--border)" />
+    <text x="20" y="376" font-size="12" font-weight="700" fill="var(--text)">パラメータ</text>
+    <g font-size="10" fill="var(--text-muted)">
+      <text x="20" y="396">角度 X</text>
+      <text x="20" y="412">目 左 開閉</text>
+    </g>
+    <g>
+      <line x1="90" y1="393" x2="360" y2="393" stroke="var(--border-strong)" stroke-width="2" />
+      <line x1="90" y1="409" x2="360" y2="409" stroke="var(--border-strong)" stroke-width="2" />
+      <g fill="var(--purple)">
+        <path d="M90 388 l5 5 l-5 5 l-5 -5 z" />
+        <path d="M225 388 l5 5 l-5 5 l-5 -5 z" />
+        <path d="M360 388 l5 5 l-5 5 l-5 -5 z" />
+        <path d="M90 404 l5 5 l-5 5 l-5 -5 z" />
+        <path d="M360 404 l5 5 l-5 5 l-5 -5 z" />
+      </g>
+      <circle cx="225" cy="393" r="4" fill="var(--accent)" />
+      <circle cx="360" cy="409" r="4" fill="var(--accent)" />
+      <text x="380" y="397" font-size="10" fill="var(--text-faint)">
+        ひし形＝キーフォーム　●＝いまの値
+      </text>
+    </g>
+
+    <!-- 番号 -->
+    <g font-size="11" font-weight="700">
+      <circle cx="166" cy="72" r="10" fill="var(--accent)" />
+      <text x="166" y="76" text-anchor="middle" fill="#fff">1</text>
+      <circle cx="166" cy="220" r="10" fill="var(--accent)" />
+      <text x="166" y="224" text-anchor="middle" fill="#fff">2</text>
+      <circle cx="550" cy="72" r="10" fill="var(--accent)" />
+      <text x="550" y="76" text-anchor="middle" fill="#fff">3</text>
+      <circle cx="740" cy="72" r="10" fill="var(--accent)" />
+      <text x="740" y="76" text-anchor="middle" fill="#fff">4</text>
+      <circle cx="740" cy="368" r="10" fill="var(--accent)" />
+      <text x="740" y="372" text-anchor="middle" fill="#fff">5</text>
+      <circle cx="740" cy="44" r="10" fill="var(--accent)" />
+      <text x="740" y="48" text-anchor="middle" fill="#fff">6</text>
+    </g>
+  </g>
+</svg>
+  </div>
+  <figcaption><span class="schematic-note">模式図</span>Cubism Editor のモデリング画面のおおまかな構成。実際の配置はバージョンや設定によって変わりますが、役割は同じです。</figcaption>
+</figure>
+
+<div class="table-scroll">
+  <table class="">
+    <thead><tr><th>#</th><th>名前</th><th>何をする場所か</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td>パーツ</td><td>PSD から読み込んだ絵の一覧。表示・非表示、描画順の管理</td></tr>
+      <tr><td>2</td><td>デフォーマ</td><td>変形の枠の一覧と<strong>親子関係</strong>。ここが構造そのもの</td></tr>
+      <tr><td>3</td><td>ビュー</td><td>実際に絵を触って変形させる場所</td></tr>
+      <tr><td>4</td><td>インスペクタ</td><td>選択中のものの設定値。分割数やクリッピングもここ</td></tr>
+      <tr><td>5</td><td>パラメータ</td><td>動きのつまみと<strong>キーフォーム</strong>の一覧</td></tr>
+      <tr><td>6</td><td>モード切り替え</td><td>モデリング／アニメーションの切り替え</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<h2>モデリングとアニメーションは別のモード</h2>
+
+<p>Cubism には大きく 2 つのモードがあります。混同すると
+「なぜ動かないのか」で必ず詰まります。</p>
+
+<ul>
+  <li><strong>モデリング</strong>：モデルに「できること」を作る。
+    角度 X を動かしたら顔が横を向く、という<em>仕組み</em>を用意する作業。</li>
+  <li><strong>アニメーション</strong>：作った仕組みを時間軸に沿って動かし、動画を作る作業。</li>
+</ul>
+
+<p>この講座で扱うのは、ほぼすべて<strong>モデリング</strong>です。
+アプリやゲームに組み込む場合、時間軸の動きはプログラム側かトラッキングが担当するので、
+アニメーションモードは必須ではありません。</p>
+
+<h2>最初に覚えるショートカット</h2>
+
+<p>全部覚える必要はありません。この 6 つだけで作業速度が変わります。</p>
+
+<div class="table-scroll">
+  <table class="">
+    <thead><tr><th>操作</th><th>キー</th><th>使う場面</th></tr></thead>
+    <tbody>
+      <tr><td>表示の拡大・縮小</td><td><kbd>Ctrl</kbd>+ホイール / <kbd>⌘</kbd>+ホイール</td><td>メッシュを細かく編集するとき常時</td></tr>
+      <tr><td>表示の移動</td><td><kbd>Space</kbd> + ドラッグ</td><td>拡大したまま別の場所へ</td></tr>
+      <tr><td>元に戻す</td><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>⌘</kbd>+<kbd>Z</kbd></td><td>変形の試行錯誤中に何度も</td></tr>
+      <tr><td>保存</td><td><kbd>Ctrl</kbd>+<kbd>S</kbd> / <kbd>⌘</kbd>+<kbd>S</kbd></td><td>こまめに。落ちることはあります</td></tr>
+      <tr><td>すべて選択解除</td><td><kbd>Esc</kbd></td><td>選択が残っていて操作できないとき</td></tr>
+      <tr><td>パラメータを既定値に戻す</td><td>パラメータパレットの初期化</td><td>変形がおかしくなったとき</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<div class="callout tip">
+  <p class="callout-title">ヒント：まず「戻す」を身体で覚える</p>
+  <p>Live2D の作業は<strong>試して・見て・戻す</strong>の繰り返しです。
+    <kbd>Ctrl</kbd>+<kbd>Z</kbd> を反射で押せるようになるだけで、
+    大胆に試せるようになり上達が速くなります。</p>
+</div>
+
+<div class="callout pitfall">
+  <p class="callout-title">つまずきポイント：パラメータが 0 でないまま編集した</p>
+  <p>Live2D で最も多い事故です。角度 X が 30 のまま絵の位置を直すと、
+    「角度 X が 30 のときの形」を書き換えてしまいます。</p>
+    <p><strong>基本の形を直したいときは、必ず全パラメータを既定値に戻してから</strong>作業してください。
+    詳しくは Lesson 05 で扱います。</p>
+</div><section class="assignment">
+  <h2>課題 01</h2>
+  <div class="assignment-body">
+<p>ソフトに触れて、場所を身体で覚えます。作品を作る必要はありません。</p>
+    <ul class="checklist">
+    <li><input type="checkbox" /><label>サンプルモデルを開き、5 つのパレットがどこにあるか指させる</label></li>
+    <li><input type="checkbox" /><label>デフォーマパレットで、親子関係が入れ子になっているのを確認した</label></li>
+    <li><input type="checkbox" /><label>パラメータパレットのスライダーを動かし、ひし形（キーフォーム）が並んでいるのを見た</label></li>
+    <li><input type="checkbox" /><label>拡大・縮小・移動のショートカットを試した</label></li>
+    <li><input type="checkbox" /><label>パーツパレットで、目のパーツだけ非表示にしてみた</label></li>
+  </ul>
+  </div>
+</section>
+
+    <div class="lesson-done">
+      <label><input type="checkbox" data-lesson-done /> このレッスンを完了にする</label>
+      <small>進捗はこのブラウザにだけ保存されます。</small>
+    </div>
+
+    <nav class="lesson-nav" aria-label="レッスンの移動">
+      <a class="prev" href="00-intro.html"><span class="nav-dir">← 前のレッスン</span>Live2D とは何か・完成までの地図</a><a class="next" href="02-shapes.html"><span class="nav-dir">次のレッスン →</span>図形だけで首をかしげさせる</a>
+    </nav>
+  </main>
+</div>
+
+<footer class="site-footer">
+  <div class="inner">
+    <p><strong>Live2D モデリング講座</strong> — 初心者から、自分の絵をアプリ／ゲームで動かすまで。</p>
+    <p>この教材は Live2D 社とは関係のない独自の学習用資料です。「Live2D」「Cubism」は
+      株式会社 Live2D の商標です。ソフトの仕様・料金・ライセンス条件は変わることがあるため、
+      実際の作業前に必ず
+      <a href="https://docs.live2d.com/en/cubism-editor-manual/top/">公式マニュアル</a>で
+      最新の情報を確認してください。</p>
+    <p><a href="../index.html">トップへ戻る</a> ・
+      <a href="../reference/params.html">標準パラメータ一覧</a> ・
+      <a href="../reference/shortcuts.html">ショートカット早見表</a> ・
+      <a href="../reference/troubleshooting.html">つまずきポイント FAQ</a></p>
+  </div>
+</footer>
+
+<script defer src="../assets/js/lesson.js"></script>
+
+</body>
+</html>

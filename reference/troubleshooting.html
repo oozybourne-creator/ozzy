@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>つまずきポイント FAQ — Live2D モデリング講座</title>
+<meta name="description" content="Live2D でよくある症状と、その原因・対処の一覧。" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230f8f96'/%3E%3Ctext x='16' y='23' font-size='15' font-family='sans-serif' font-weight='700' fill='%23fff' text-anchor='middle'%3EL2%3C/text%3E%3C/svg%3E" />
+<link rel="stylesheet" href="../assets/css/lesson.css" />
+</head>
+<body>
+<a class="skip-link" href="#main">本文へスキップ</a>
+
+<header class="site-header">
+  <a class="brand" href="../index.html"><span class="mark">L2</span>Live2D モデリング講座</a>
+  <span class="spacer"></span>
+  <span class="header-progress" data-progress-readout></span>
+  <button class="header-btn" type="button" data-theme-toggle
+          aria-label="テーマを切り替える">☾</button>
+</header>
+
+<div class="layout">
+  <nav class="toc" data-toc aria-label="このページの目次"><h2>目次</h2></nav>
+  <main id="main">
+    <div class="lesson-kicker"><span class="stage-tag">リファレンス</span></div>
+    <h1>つまずきポイント FAQ</h1>
+    <p class="lead">症状から原因を引ける表です。動かなくなったら、
+      まず自分の症状に近いものを探してください。
+      Live2D の不具合は<strong>ほとんどが同じ数パターン</strong>に収まります。</p>
+
+    <div class="callout tip">
+  <p class="callout-title">最初に試す 3 つ</p>
+  <ol><li><strong>すべてのパラメータを既定値に戻す。</strong>これで直る問題が非常に多い。</li><li><strong>デフォーマパレットで階層を確認する。</strong>入っているつもりで入っていないことがある。</li><li><strong>変形したのがデフォーマかメッシュか確認する。</strong>メッシュを直接動かすと基本の形が変わる。</li></ol>
+</div>
+
+        <h2>モデリング</h2>
+    <div class="table-scroll">
+  <table class="">
+    <thead><tr><th>症状</th><th>よくある原因</th><th>対処</th></tr></thead>
+    <tbody>
+      <tr><td><strong>変形しても何も記録されない</strong></td><td>パラメータにキーを打つ前に変形した。または、パラメータの値を変えずに変形した。</td><td>先にキーを打ち、<strong>値を変えてから</strong>変形する。値が 0 のまま変形しても、それは「基本の形」を書き換えているだけ。</td></tr>
+      <tr><td><strong>正面に戻すと形が崩れている</strong></td><td>パラメータが 0 でないまま、基本の形を編集した。</td><td>すべてのパラメータを既定値に戻してから編集し直す。この事故は Live2D で最も多い。編集前の初期化を習慣に。</td></tr>
+      <tr><td><strong>デフォーマを動かしても中身がついてこない</strong></td><td>パーツがデフォーマの中に入っていない。</td><td>デフォーマパレットで入れ子になっているか確認する。パーツをドラッグしてデフォーマの中に入れる。</td></tr>
+      <tr><td><strong>顔をかしげると頭が横に飛んでいく</strong></td><td>回転デフォーマの基準点が頭のてっぺんにある。</td><td>基準点を首の付け根、あるいは少し下に移動する。</td></tr>
+    </tbody>
+  </table>
+</div>
+    <h2>メッシュ</h2>
+    <div class="table-scroll">
+  <table class="">
+    <thead><tr><th>症状</th><th>よくある原因</th><th>対処</th></tr></thead>
+    <tbody>
+      <tr><td><strong>曲げると輪郭がカクカクする</strong></td><td>メッシュの分割が足りない。</td><td>曲げる方向の分割を増やす。細長いパーツは長さ方向に多く割る。</td></tr>
+      <tr><td><strong>変形すると絵が滲む・切れる</strong></td><td>メッシュの縁が絵の縁とずれている。</td><td>絵の輪郭に沿って頂点を配置し直す。透明部分を引き伸ばさないようにする。</td></tr>
+      <tr><td><strong>分割し直したら変形が消えた</strong></td><td>キーフォームを作ったあとにメッシュを割り直した。</td><td>分割はキーを打ち始める前に決める。作業前に必ず別名保存しておく。</td></tr>
+    </tbody>
+  </table>
+</div>
+    <h2>顔の角度</h2>
+    <div class="table-scroll">
+  <table class="">
+    <thead><tr><th>症状</th><th>よくある原因</th><th>対処</th></tr></thead>
+    <tbody>
+      <tr><td><strong>顔を振ると平面的・板っぽく見える</strong></td><td>輪郭とパーツが同じだけ動いている。</td><td><code>ワープ_頭</code> と <code>ワープ_顔面</code> を分け、顔面のほうを大きく動かす。この差が立体感の正体。</td></tr>
+      <tr><td><strong>顔を振ると鼻や口が中心からずれる</strong></td><td>パーツごとの移動量がそろっていない。</td><td>顔の中心線を引いて確認する。鼻・口・眉間が一直線に並ぶよう調整する。</td></tr>
+      <tr><td><strong>顔を振ると髪との間に地肌の隙間ができる</strong></td><td>隠れる部分が描かれていない。</td><td>PSD に戻って、髪の下の額・輪郭を描き足す。単色の塗り足しで十分。</td></tr>
+      <tr><td><strong>目や眉が輪郭からはみ出す</strong></td><td>顔面デフォーマを動かしすぎている。</td><td>はみ出す角度のキーだけを調整する。0 のキーは触らない。</td></tr>
+    </tbody>
+  </table>
+</div>
+    <h2>目・口</h2>
+    <div class="table-scroll">
+  <table class="">
+    <thead><tr><th>症状</th><th>よくある原因</th><th>対処</th></tr></thead>
+    <tbody>
+      <tr><td><strong>瞳が白目からはみ出す</strong></td><td>クリッピングが設定されていない。</td><td>瞳のインスペクタに、白目の ID をクリッピング先として設定する。</td></tr>
+      <tr><td><strong>目を閉じると白目が線になって残る</strong></td><td>白目と瞳が閉じたときに消えていない。</td><td>閉じたキーで白目・瞳をまつ毛の裏に隠すか、不透明度を落とす。</td></tr>
+      <tr><td><strong>口パクすると表情まで変わってしまう</strong></td><td>開閉と形を 1 つのパラメータでやっている。</td><td><code>ParamMouthOpenY</code>（開閉）と <code>ParamMouthForm</code>（形）を分ける。</td></tr>
+    </tbody>
+  </table>
+</div>
+    <h2>物理演算</h2>
+    <div class="table-scroll">
+  <table class="">
+    <thead><tr><th>症状</th><th>よくある原因</th><th>対処</th></tr></thead>
+    <tbody>
+      <tr><td><strong>物理演算を設定したのに髪が揺れない</strong></td><td>出力パラメータにキーフォームがない。</td><td>先に「髪が揺れる形」をキーフォームで作る。物理演算はパラメータの値を動かすだけで、形は作らない。</td></tr>
+      <tr><td><strong>髪がいつまでも揺れ続ける</strong></td><td>減衰が小さすぎる。</td><td>減衰（zeta）を上げる。0.2〜0.5 が自然な範囲。</td></tr>
+      <tr><td><strong>髪が硬くて揺れて見えない</strong></td><td>減衰が大きすぎる、または揺れの大きさが小さすぎる。</td><td>減衰を下げ、揺れの大きさを上げる。段数を増やすと毛先がしなる。</td></tr>
+      <tr><td><strong>髪の動きが機械的に見える</strong></td><td>左右がまったく同じ設定になっている。</td><td>左右で速さや大きさを 1 割ほどずらす。</td></tr>
+    </tbody>
+  </table>
+</div>
+    <h2>書き出し</h2>
+    <div class="table-scroll">
+  <table class="">
+    <thead><tr><th>症状</th><th>よくある原因</th><th>対処</th></tr></thead>
+    <tbody>
+      <tr><td><strong>テクスチャアトラスにパーツが入りきらない</strong></td><td>アトラスのサイズが足りない、または余白が広すぎる。</td><td>サイズを 4096 に上げるか、余白設定を詰める。</td></tr>
+      <tr><td><strong>書き出したモデルを拡大すると粗い</strong></td><td>元の PSD の解像度が足りない。</td><td>作画からやり直す。キャンバスは 2000〜4000 px 角を推奨。</td></tr>
+      <tr><td><strong>書き出したのに物理演算が効かない</strong></td><td><code>.physics3.json</code> を書き出していない。</td><td>書き出しフォルダの中身を確認する。物理演算の設定を別途書き出す必要がある。</td></tr>
+    </tbody>
+  </table>
+</div>
+    <h2>組み込み</h2>
+    <div class="table-scroll">
+  <table class="">
+    <thead><tr><th>症状</th><th>よくある原因</th><th>対処</th></tr></thead>
+    <tbody>
+      <tr><td><strong>SDK でモデルが読み込めない</strong></td><td>ファイルが揃っていない、または相対パスが崩れている。</td><td>書き出しフォルダを<strong>丸ごと</strong>コピーし直す。<code>.model3.json</code> は他のファイルを相対パスで参照している。</td></tr>
+      <tr><td><strong>モデルは出るが、パラメータを書いても動かない</strong></td><td>パラメータ ID が標準 ID と違う。</td><td>Editor で ID を <code>ParamAngleX</code> などに直し、書き出し直す。大文字小文字も区別される。</td></tr>
+      <tr><td><strong>Web で真っ白／何も表示されない</strong></td><td>Cubism Core が読み込まれていない。</td><td><code>live2dcubismcore.min.js</code> が読み込まれているか、ブラウザの開発者ツールで確認する。</td></tr>
+      <tr><td><strong>Unity で値を書いても反映されない</strong></td><td>書き込むタイミングが早い。</td><td><code>Update()</code> ではなく <code>LateUpdate()</code> で書く。<code>CubismUpdateController</code> が反映順序を管理している。</td></tr>
+      <tr><td><strong>Unity でモデルが巨大／見えない</strong></td><td>初期スケールが大きい、またはカメラの位置が合っていない。</td><td>Transform のスケールを下げるか、カメラを引く。</td></tr>
+    </tbody>
+  </table>
+</div>
+
+    <h2>それでも解決しないとき</h2>
+
+    <ul class="link-list">
+      <li><a href="https://docs.live2d.com/en/cubism-editor-manual/top/">Cubism Editor マニュアル</a>
+        <span class="lk-note">機能の正確な仕様。エラーメッセージで検索するとよい。</span></li>
+      <li><a href="https://docs.live2d.com/en/cubism-editor-tutorials/top/">
+          Cubism Editor チュートリアル</a>
+        <span class="lk-note">手順そのものを見直したいとき。</span></li>
+      <li><a href="https://www.youtube.com/playlist?list=PLqbLt-S6_fh6U_Y7a8CyaA05GqvcJmNln">
+          公式チュートリアル動画</a>
+        <span class="lk-note">文章で分からないときは、動いている画面を見るのが早い。</span></li>
+    </ul>
+
+    <p><a href="../index.html">← トップへ戻る</a></p>
+
+  </main>
+</div>
+
+<footer class="site-footer">
+  <div class="inner">
+    <p><strong>Live2D モデリング講座</strong> — 初心者から、自分の絵をアプリ／ゲームで動かすまで。</p>
+    <p>この教材は Live2D 社とは関係のない独自の学習用資料です。「Live2D」「Cubism」は
+      株式会社 Live2D の商標です。ソフトの仕様・料金・ライセンス条件は変わることがあるため、
+      実際の作業前に必ず
+      <a href="https://docs.live2d.com/en/cubism-editor-manual/top/">公式マニュアル</a>で
+      最新の情報を確認してください。</p>
+  </div>
+</footer>
+
+<script defer src="../assets/js/lesson.js"></script>
+
+</body>
+</html>

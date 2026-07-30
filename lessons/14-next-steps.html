@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Lesson 14: 品質チェックリストと次のステップ — Live2D モデリング講座</title>
+<meta name="description" content="「素人っぽさ」から抜け出すための確認項目、よくある詰まりどころ、次に学ぶこと。" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230f8f96'/%3E%3Ctext x='16' y='23' font-size='15' font-family='sans-serif' font-weight='700' fill='%23fff' text-anchor='middle'%3EL2%3C/text%3E%3C/svg%3E" />
+<link rel="stylesheet" href="../assets/css/lesson.css" />
+</head>
+<body data-lesson-id="14-next-steps">
+<a class="skip-link" href="#main">本文へスキップ</a>
+
+<header class="site-header">
+  <a class="brand" href="../index.html"><span class="mark">L2</span>Live2D モデリング講座</a>
+  <span class="spacer"></span>
+  <span class="header-progress" data-progress-readout></span>
+  <button class="header-btn" type="button" data-theme-toggle
+          aria-label="テーマを切り替える">☾</button>
+</header>
+
+<div class="layout">
+  <nav class="toc" data-toc aria-label="このページの目次">
+    <h2>目次</h2>
+  </nav>
+
+  <main id="main">
+    <div class="lesson-kicker">
+      <span class="stage-tag">Stage 4 組み込む</span>
+      <span>Lesson 14</span>
+      <span class="time-badge">⏱ 1 時間＋</span>
+    </div>
+
+    <h1>品質チェックリストと次のステップ</h1>
+    <p class="lead">最後は仕上げです。ここのチェックリストを 1 つずつ潰すと、同じモデルでも見違えるようになります。</p>
+
+    <section class="goals">
+      <h2>このレッスンのゴール</h2>
+      <ul>
+      <li>動きと作りの品質を自己チェックできる</li>
+      <li>よくある症状から原因を引ける</li>
+      <li>次に何を学べばよいか分かっている</li>
+      <li>1 体を最後まで仕上げた</li>
+      </ul>
+    </section>
+
+<h2>おつかれさまでした</h2>
+
+<p>ここまで来たあなたは、<strong>自分のイラストをモデルにして、
+アプリやゲームの中で動かせる</strong>ようになりました。
+Live2D でやりたいことのほとんどは、この延長線上にあります。</p>
+
+<h2>品質を上げるチェックリスト</h2>
+
+<p>「なんとなく素人っぽい」から抜け出すための確認項目です。
+1 つずつ潰していくと、確実に見違えます。</p>
+
+<h3>動きの品質</h3>
+
+<ul class="checklist">
+    <li><input type="checkbox" /><label>顔を左右に振ったとき、顔パーツが輪郭より大きく動いている</label></li>
+    <li><input type="checkbox" /><label>顔を振ったとき、鼻と口が顔の中心線上に並んでいる</label></li>
+    <li><input type="checkbox" /><label>顔を振っても、髪と地肌の間に隙間ができない</label></li>
+    <li><input type="checkbox" /><label>まばたきが速すぎず遅すぎない（0.1〜0.2 秒程度）</label></li>
+    <li><input type="checkbox" /><label>まばたきの閉じと開きの速度が違う（閉じるほうが速い）</label></li>
+    <li><input type="checkbox" /><label>呼吸が「言われないと気づかない」量に収まっている</label></li>
+    <li><input type="checkbox" /><label>髪の揺れが、首の動きより遅れて始まっている</label></li>
+    <li><input type="checkbox" /><label>髪が止まるとき、少しだけ揺り戻している</label></li>
+    <li><input type="checkbox" /><label>左右の髪の揺れがまったく同じになっていない</label></li>
+  </ul>
+
+<h3>作りの品質</h3>
+
+<ul class="checklist">
+    <li><input type="checkbox" /><label>すべてのデフォーマとパラメータに分かる名前がついている</label></li>
+    <li><input type="checkbox" /><label>パラメータ ID が標準 ID になっている</label></li>
+    <li><input type="checkbox" /><label>パーツが階層的に整理されている</label></li>
+    <li><input type="checkbox" /><label>角度 X / Y / Z を同時に最大まで振っても破綻しない</label></li>
+    <li><input type="checkbox" /><label>テクスチャアトラスに無駄な余白がない</label></li>
+    <li><input type="checkbox" /><label>使っていないパラメータ・デフォーマが残っていない</label></li>
+  </ul>
+
+<h2>よくある詰まりどころ</h2>
+
+<div class="table-scroll">
+  <table class="">
+    <thead><tr><th>症状</th><th>よくある原因</th><th>対処</th></tr></thead>
+    <tbody>
+      <tr><td>変形が記録されない</td><td>パラメータにキーを打つ前に変形した</td><td>先にキーを打ち、値を変えてから変形する</td></tr>
+      <tr><td>正面に戻すと形が崩れている</td><td>パラメータが 0 でないまま基本の形を編集した</td><td>既定値に戻してから編集し直す</td></tr>
+      <tr><td>曲げると輪郭がカクカクする</td><td>メッシュの分割が足りない</td><td>曲げる方向に分割を増やす（Lesson 03）</td></tr>
+      <tr><td>顔を振ると平面的に見える</td><td>輪郭とパーツが同じだけ動いている</td><td>顔面デフォーマを分けて大きく動かす（Lesson 08）</td></tr>
+      <tr><td>顔を振ると髪との間に隙間</td><td>隠れる部分が描かれていない</td><td>PSD に戻って描き足す（Lesson 06）</td></tr>
+      <tr><td>物理演算が効かない</td><td>出力パラメータにキーがない</td><td>揺れる形を先に作る（Lesson 09）</td></tr>
+      <tr><td>SDK で読み込めない</td><td>ファイルが揃っていない／パスが違う</td><td>フォルダごとコピーし直す（Lesson 11）</td></tr>
+      <tr><td>SDK で動くが顔が動かない</td><td>パラメータ ID が標準と違う</td><td>Editor で ID を直して書き出し直す</td></tr>
+      <tr><td>Unity で値を書いても反映されない</td><td>書き込むタイミングが早い</td><td><code>LateUpdate()</code> で書く（Lesson 13）</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<p>より詳しい一覧は<a href="../reference/troubleshooting.html">つまずきポイント FAQ</a>にあります。</p>
+
+<h2>次に学ぶこと</h2>
+
+<h3>表現を増やす</h3>
+
+<ul>
+  <li><strong>表情差分</strong>：頬の赤み、汗、怒りマークなどを不透明度で出し入れする</li>
+  <li><strong>髪や服の追加パーツ</strong>：揺れものを増やすと一気に情報量が上がる</li>
+  <li><strong>腕・手</strong>：回転デフォーマを関節に置いて動かす。作画の追加が必要</li>
+  <li><strong>モーション</strong>：アニメーションモードで待機モーションなどを作る</li>
+</ul>
+
+<h3>組み込みを深める</h3>
+
+<ul>
+  <li><strong>モーションの再生</strong>：<code>.motion3.json</code> を SDK から再生する</li>
+  <li><strong>表情の切り替え</strong>：<code>.exp3.json</code> を使う</li>
+  <li><strong>リップシンク</strong>：音量から <code>ParamMouthOpenY</code> を作る</li>
+  <li><strong>当たり判定</strong>：頭をクリックしたら反応する、といったインタラクション</li>
+</ul>
+
+<h3>公式の資料</h3>
+
+<ul class="link-list">
+  <li><a href="https://docs.live2d.com/en/cubism-editor-manual/top/">Cubism Editor マニュアル</a>
+    <span class="lk-note">機能の正確な仕様。この講座で扱わなかった機能もここに。</span></li>
+  <li><a href="https://docs.live2d.com/en/cubism-editor-tutorials/top/">Cubism Editor チュートリアル</a>
+    <span class="lk-note">公式の手順解説。</span></li>
+  <li><a href="https://docs.live2d.com/en/cubism-editor-tutorials/natori_making/">
+      サンプルモデル「ナトリ」の制作動画</a>
+    <span class="lk-note">プロの作業の流れをひと通り見られる。</span></li>
+  <li><a href="https://www.youtube.com/playlist?list=PLqbLt-S6_fh6U_Y7a8CyaA05GqvcJmNln">
+      公式チュートリアル動画（再生リスト）</a></li>
+  <li><a href="https://juku.live2dcs.jp/course/course-1/">Live2D JUKU（公式オンライン講座）</a>
+    <span class="lk-note">体系的に学び直したいとき。</span></li>
+</ul>
+
+<section class="assignment">
+  <h2>卒業課題</h2>
+  <div class="assignment-body">
+<p>ここまでの全部を使って、<strong>1 体を最後まで仕上げてください。</strong></p>
+    <ul class="checklist">
+    <li><input type="checkbox" /><label>自分のイラストから作ったモデルが完成している</label></li>
+    <li><input type="checkbox" /><label>顔の角度 X / Y / Z が破綻なく動く</label></li>
+    <li><input type="checkbox" /><label>まばたき・視線・眉・口が動く</label></li>
+    <li><input type="checkbox" /><label>体の角度と呼吸が入っている</label></li>
+    <li><input type="checkbox" /><label>髪が物理演算で揺れる</label></li>
+    <li><input type="checkbox" /><label>上の「品質を上げるチェックリスト」を全部確認した</label></li>
+    <li><input type="checkbox" /><label>組込み用ファイルに書き出した</label></li>
+    <li><input type="checkbox" /><label>Web または Unity で実際に動かした</label></li>
+    <li><input type="checkbox" /><label>ポインタ（またはトラッキング）に反応する</label></li>
+  </ul>
+    <p>できあがったら、<strong>もう一体作ってみてください。</strong>
+    2 体目は 1 体目の半分以下の時間でできます。そこで初めて、
+    自分が本当に身につけたことが分かります。</p>
+  </div>
+</section>
+
+    <div class="lesson-done">
+      <label><input type="checkbox" data-lesson-done /> このレッスンを完了にする</label>
+      <small>進捗はこのブラウザにだけ保存されます。</small>
+    </div>
+
+    <nav class="lesson-nav" aria-label="レッスンの移動">
+      <a class="prev" href="13-sdk-unity.html"><span class="nav-dir">← 前のレッスン</span>Cubism SDK for Unity に組み込む</a><a class="next" href="../index.html"><span class="nav-dir">おつかれさまでした →</span>トップへ戻る</a>
+    </nav>
+  </main>
+</div>
+
+<footer class="site-footer">
+  <div class="inner">
+    <p><strong>Live2D モデリング講座</strong> — 初心者から、自分の絵をアプリ／ゲームで動かすまで。</p>
+    <p>この教材は Live2D 社とは関係のない独自の学習用資料です。「Live2D」「Cubism」は
+      株式会社 Live2D の商標です。ソフトの仕様・料金・ライセンス条件は変わることがあるため、
+      実際の作業前に必ず
+      <a href="https://docs.live2d.com/en/cubism-editor-manual/top/">公式マニュアル</a>で
+      最新の情報を確認してください。</p>
+    <p><a href="../index.html">トップへ戻る</a> ・
+      <a href="../reference/params.html">標準パラメータ一覧</a> ・
+      <a href="../reference/shortcuts.html">ショートカット早見表</a> ・
+      <a href="../reference/troubleshooting.html">つまずきポイント FAQ</a></p>
+  </div>
+</footer>
+
+<script defer src="../assets/js/lesson.js"></script>
+
+</body>
+</html>
